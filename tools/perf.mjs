@@ -1,10 +1,11 @@
 // Frame times at phone size (390x844 at 3x, as an iPhone) while the automated player plays, on a
 // few levels, in headless Chromium using the machine's graphics card when it has one.
 //   node tools/perf.mjs [--url https://...] [--levels 1,10,20] [--seconds 12]
-// Prints, per level, the graphics the browser drew with; workMs, what each frame's own work cost the
-// processor (the rules, the drawing's set-up and its calls to the graphics), which is what a phone's
-// processor pays too; and the frames a second the browser managed, which on a box without a graphics
-// card (SwiftShader) only compares levels with each other.
+// Prints, per level, the graphics the browser drew with; what one step of the rules and one drawing
+// cost the processor (setting up every thing's place and the calls to the graphics), which a phone's
+// processor pays too, and their sum, a frame's own work at 60 frames a second (budget 16.7 ms); and
+// the frames a second the browser managed, which on a box without a graphics card (SwiftShader)
+// only compares levels with each other.
 import { serve } from './serve.mjs';
 import { chromium } from './playwright.mjs';
 
@@ -35,7 +36,7 @@ for (const n of levels) {
     const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
     const gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
     const gaps = [];
-    const before = globalThis.swallower.frameCost().length;
+
     let last = performance.now();
     const end = last + secs * 1000;
     const tick = now => {
@@ -44,9 +45,11 @@ for (const n of levels) {
       else {
         gaps.sort((a, b) => a - b);
         const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
-        const work = globalThis.swallower.frameCost().slice(-Math.min(600, gaps.length)).sort((a, b) => a - b);
-        const workP = q => +work[Math.min(work.length - 1, Math.floor(work.length * q))].toFixed(2);
-        done({ gpu, workMs: { p50: workP(0.5), p95: workP(0.95), max: workP(1) }, frames: gaps.length, fps: +(1000 / mean).toFixed(1), meanMs: +mean.toFixed(1), p95Ms: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), over33: gaps.filter(g => g > 33.4).length, things: globalThis.swallower.game.items.length, size: globalThis.swallower.game.hole.size });
+        const c = globalThis.swallower.frameCost(), k = Math.min(600, gaps.length);
+        const pick = (arr, q) => { const a = arr.slice(-k).filter(v => v > 0).sort((x, y) => x - y); return a.length ? +a[Math.min(a.length - 1, Math.floor(a.length * q))].toFixed(2) : 0; };
+        // At 60 frames a second a frame runs one step of the rules and one drawing.
+        const at60 = { p50: +(pick(c.step, 0.5) + pick(c.draw, 0.5)).toFixed(2), p95: +(pick(c.step, 0.95) + pick(c.draw, 0.95)).toFixed(2) };
+        done({ gpu, stepMs: { p50: pick(c.step, 0.5), p95: pick(c.step, 0.95) }, drawMs: { p50: pick(c.draw, 0.5), p95: pick(c.draw, 0.95) }, frameWorkAt60fpsMs: at60, frames: gaps.length, fps: +(1000 / mean).toFixed(1), meanMs: +mean.toFixed(1), p95Ms: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), over33: gaps.filter(g => g > 33.4).length, things: globalThis.swallower.game.items.length, size: globalThis.swallower.game.hole.size });
       }
     };
     requestAnimationFrame(tick);
