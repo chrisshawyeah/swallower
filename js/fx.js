@@ -27,10 +27,19 @@ export class Fx {
     this.canvas.height = Math.round(this.h * dpr);
   }
 
-  // A number rising from where a thing went in; goal things in gold.
-  pop(x, y, text, gold) {
+  // A number rising from where a thing went in; goal things in gold. Numbers that come close
+  // together in time and place add up into one ("+6"), rather than piling into "+1+1+1".
+  // `kind` is 'gold', 'plain' or 'bad' (a loss, in purple).
+  pop(x, y, text, kind = 'plain') {
+    const n = /^\+(\d+)$/.exec(text)?.[1];
+    const last = this.pops[this.pops.length - 1];
+    if (n && last && last.n && last.t < 0.35 && Math.hypot(last.x0 - x, last.y0 - y) < 90) {
+      last.n += Number(n); last.text = `+${last.n}`; last.t = Math.min(last.t, 0.12);
+      if (kind === 'gold') last.kind = 'gold';
+      return;
+    }
     if (this.pops.length > 40) this.pops.shift();
-    this.pops.push({ x: x + (Math.random() - 0.5) * 24, y, text, gold, t: 0, life: 0.8 });
+    this.pops.push({ x: x + (Math.random() - 0.5) * 24, y, x0: x, y0: y, text, n: n ? Number(n) : 0, kind, t: 0, life: 0.8 });
   }
 
   // A ring that grows from (x, y) and fades: a puff where something big went in, a burst at a size up.
@@ -94,6 +103,14 @@ export class Fx {
     }
     g.globalAlpha = 1;
     this.rings = this.rings.filter(r => r.t < r.life);
+    // Badges over goal things still too big for the hole: the size that takes them.
+    for (const b of this.badges || []) {
+      g.font = font(14);
+      const tw = g.measureText(b.text).width + 18;
+      g.fillStyle = '#ffd23f'; g.strokeStyle = '#2a1a3d'; g.lineWidth = 3;
+      roundRect(g, b.x - tw / 2, b.y - 12, tw, 24, 12); g.fill(); g.stroke();
+      g.fillStyle = '#2a1a3d'; g.fillText(b.text, b.x, b.y + 1);
+    }
     // Arrows to goal things out of sight, on the screen's edge.
     for (const a of this.arrows) {
       g.save();
@@ -108,12 +125,12 @@ export class Fx {
       p.t += dt;
       const k = p.t / p.life;
       const y = p.y - 70 * Math.sqrt(k);
-      const s = (p.gold ? 26 : 21) * (k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - (k - 0.15) * 0.15);
+      const s = (p.kind === 'gold' ? 26 : 21) * Math.min(1.6, 1 + (p.n > 1 ? Math.log2(p.n) * 0.12 : 0)) * (k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - (k - 0.15) * 0.15);
       g.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
       g.font = font(s);
       g.lineWidth = 5; g.strokeStyle = '#2a1a3d';
       g.strokeText(p.text, p.x, y);
-      g.fillStyle = p.gold ? '#ffd23f' : '#ffffff';
+      g.fillStyle = p.kind === 'gold' ? '#ffd23f' : p.kind === 'bad' ? '#c58cff' : '#ffffff';
       g.fillText(p.text, p.x, y);
     }
     g.globalAlpha = 1;

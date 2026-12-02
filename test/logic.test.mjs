@@ -46,17 +46,25 @@ test('a thing that fits falls in once its middle is over the hole, and counts at
   assert.equal(apple.state, 'gone');
 });
 
-test('near the rim a thing is drawn in; a prickle ball is not', () => {
+test('near the rim a thing is drawn in; a prickle ball only rolls toward a hole, slower than it moves', () => {
   const g = bare();
   const h = g.hole;
   const apple = put(g, 'apple', h.x + h.R + 0.05, h.z);
   run(g, 1);
   assert.notEqual(apple.state, 'ground');
   const g2 = bare();
-  // It rolls round its spot 0.45 away, so at times it passes within the rim's pull.
-  const ball = put(g2, 'grump', g2.hole.x + g2.hole.R + 0.6, g2.hole.z);
-  const ev = run(g2, 0.3);
-  assert.equal(ev.filter(e => e.type === 'ouch').length, 0);
+  g2.started = true;
+  const ball = put(g2, 'grump', g2.hole.x + g2.hole.R + 0.9, g2.hole.z);
+  // Where it rolls round (its spot plus how far it has followed the hole) comes closer.
+  const spot = () => Math.hypot(ball.home[0] + (ball.cx || 0) - g2.hole.x, ball.home[1] + (ball.cz || 0) - g2.hole.z);
+  const d0 = spot();
+  run(g2, 0.25);
+  assert.equal(ball.state, 'ground');
+  assert.ok(spot() < d0 - 0.05, 'it comes closer');
+  // Running away is easy: the hole is about four times faster.
+  run(g2, 1.5, -1, 0);
+  assert.equal(ball.state, 'ground');
+  assert.ok(Math.hypot(ball.x - ball.home[0], ball.z - ball.home[1]) <= 1.6 + 0.46);
 });
 
 test('a thing too big rocks on the rim and the screen hears which size takes it', () => {
@@ -123,6 +131,29 @@ test('a prickle ball shrinks the hole a size and slows it', () => {
   assert.equal(h.size, 2);
   assert.equal(h.xp, 0);
   assert.ok(h.stunT > 0);
+});
+
+test('a sting makes the hole cough up what it lost, uncounted, out of the rim\'s reach', () => {
+  const g = bare();
+  const h = g.hole;
+  g.started = true;
+  for (let k = 0; k < 14; k++) put(g, 'apple', h.x, h.z);
+  run(g, 0.1);
+  assert.equal(h.size, 2);
+  const got = g.goals[0].got;
+  const ball = put(g, 'grump', h.x, h.z);
+  ball.home = [h.x - Math.cos(ball.id * 1.7) * 0.45, h.z - Math.sin(ball.id * 1.7) * 0.45];
+  const ev = run(g, 1 / 60);
+  const ouch = ev.find(e => e.type === 'ouch');
+  assert.ok(ouch && ouch.shrank);
+  assert.equal(h.size, 1);
+  assert.ok(ouch.coughed.length >= Math.ceil(needFor(1)) && ouch.coughed.length <= 40);
+  assert.equal(g.goals[0].got, got - ouch.coughed.length);
+  for (const id of ouch.coughed) {
+    const it = g.items[id];
+    assert.equal(it.state, 'ground');
+    assert.ok(Math.hypot(it.x - h.x, it.z - h.z) > h.R + it.r * 0.6 + 0.05, 'out of the rim\'s pull');
+  }
 });
 
 test('pickups: a clock adds time, a Big Gulp widens the hole, a magnet pulls things in', () => {

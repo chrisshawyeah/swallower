@@ -94,8 +94,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .intro-icons, .missing { display: flex; justify-content: center; gap: 10px; list-style: none; margin: 6px 0; padding: 0; }
 .intro-icons li, .missing li { display: grid; justify-items: center; font-weight: 900; font-size: 16px; }
 .intro-icons img, .missing img { width: 56px; height: 56px; }
-.drag { display: flex; align-items: center; justify-content: center; gap: 8px; opacity: 0.75; font-size: 15px !important; }
-.hand { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); opacity: 0.6; animation: slide 1.4s infinite ease-in-out; }
+.hints { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; text-align: left; }
+.hints li { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 800; line-height: 1.2; }
+.hints img, .hints .hand { width: 36px; height: 36px; flex: none; }
+.hints .hand { fill: #fff; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; animation: slide 1.4s infinite ease-in-out; }
+.goals li { position: relative; }
+.goals li .need {
+  position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); white-space: nowrap; font-style: normal;
+  background: var(--gold); border: 2px solid var(--ink); border-radius: 9px; padding: 0 6px; font-size: 11px; font-weight: 900; line-height: 16px;
+}
+.goals li.ready .need { display: none; }
 @keyframes slide { 0%, 100% { transform: translateX(-10px); } 50% { transform: translateX(10px); } }
 @keyframes rise { from { transform: translateY(30px) scale(0.9); opacity: 0; } }
 .card-wrap { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(42, 26, 61, 0.35); }

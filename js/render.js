@@ -240,6 +240,27 @@ export class Render {
     this.meter.position.y = 0.015;
     this.meter.renderOrder = 2;
     H.add(this.meter);
+    // Two cartoon eyes peeking over the far rim: they look where the hole is going and blink.
+    this.eyes = new THREE.Group();
+    this.pupils = [];
+    const eyeWhite = new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: this.ramp });
+    const black = new THREE.MeshBasicMaterial({ color: '#1e1530' });
+    const eyeGeo = new THREE.SphereGeometry(0.27, 20, 14), pupilGeo = new THREE.SphereGeometry(0.13, 14, 10), shineGeo = new THREE.SphereGeometry(0.045, 8, 6);
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Group();
+      eye.position.set(side * 0.32, 0.26, -1.0);
+      eye.add(new THREE.Mesh(eyeGeo, eyeWhite), new THREE.Mesh(eyeGeo, outlineMaterial(0.025)));
+      const pupil = new THREE.Group();
+      pupil.add(new THREE.Mesh(pupilGeo, black));
+      const shine = new THREE.Mesh(shineGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+      shine.position.set(0.035, 0.04, 0.08);
+      pupil.add(shine);
+      eye.add(pupil);
+      this.pupils.push(pupil);
+      this.eyes.add(eye);
+    }
+    H.add(this.eyes);
+    this.blink = 2;
     L.add(H);
 
     // The things: one instanced mesh (and its outline) per kind.
@@ -326,6 +347,17 @@ export class Render {
     this.meterU.uFlash.value = this.flash;
     this.meter.visible = h.size < MAX_SIZE;
     this.rimMat.color.set(h.stunT > 0 ? '#9a5cf5' : h.gulpT > 0 ? '#ffd23f' : this.world.lip);
+    // The eyes: pupils toward where the hole is heading (or toward the camera when still), a blink
+    // every few seconds, a squint when a prickle ball stings, wide open with a Big Gulp.
+    const hs = Math.hypot(h.vx, h.vz), look = Math.min(1, hs / 2);
+    const lx = hs > 0.05 ? (h.vx / hs) * look : 0, lz = hs > 0.05 ? (h.vz / hs) * look : 0;
+    for (const p of this.pupils) p.position.set(lx * 0.11, 0.03 - lz * 0.07, 0.16 + Math.max(0, lz) * 0.04);
+    this.blink -= dt;
+    if (this.blink < -0.13) this.blink = 2.5 + Math.random() * 2.5;
+    const open = h.stunT > 0 ? 0.35 : this.blink < 0 ? 0.12 : 1;
+    const wide = h.gulpT > 0 ? 1.25 : 1;
+    for (const e of this.eyes.children) e.scale.set(wide, open * wide, wide);
+    this.eyes.position.y = 0.04 * Math.sin(this.time * 3) + this.squash * 0.1;
 
     // Every thing's place, tilt and size.
     let si = 0;
@@ -356,6 +388,11 @@ export class Render {
             tmpQ2.setFromAxisAngle(tmpAx, -Math.abs(Math.sin(this.time * 18 + it.id)) * amp);
             tmpQ.premultiply(tmpQ2);
           }
+        }
+        if (it.popT > 0 && it.state === 'ground') {
+          const k = 1 - it.popT / 0.45;
+          y += Math.sin(k * Math.PI) * 1.2;
+          sc *= 0.4 + 0.6 * Math.min(1, k * 1.6);
         }
         tmpP.set(it.x, y, it.z);
         tmpS.setScalar(sc);

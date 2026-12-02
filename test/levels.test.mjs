@@ -52,7 +52,7 @@ const casual = LEVELS.map((_, n) => [1, 2, 3].map(seed => playLevel(n, { style: 
 test('the sharp automated player wins every level with time to spare', () => {
   for (const r of sharp) {
     assert.ok(r.won, `level ${r.level} lost: ${JSON.stringify(r.missing)}`);
-    assert.ok(r.time <= r.clock * 0.7, `level ${r.level}: ${r.time}s of ${r.clock}s`);
+    assert.ok(r.time <= r.clock * 0.75, `level ${r.level}: ${r.time}s of ${r.clock}s`);
   }
 });
 

@@ -12,7 +12,7 @@ export const R0 = 0.5;          // the hole's radius at size 1, in metres
 export const GROW = 1.2;        // each size is 20% wider than the one before
 export const FIT = 0.94;        // a thing fits when its r is at most this share of the hole's radius
 export const NEED0 = 8;         // worth to swallow to go from size 1 to 2 (eight apples)
-export const NEED_GROW = 1.44;  // each size needs 44% more: the hole's area grows by GROW squared
+export const NEED_GROW = 1.5;   // each size needs 50% more, a little more than the hole's area grows
 export const MAX_SIZE = 12;
 export const ACCEL = 14;        // how fast the hole reaches the speed the finger asks for (per second)
 export const BIG_GULP = 1.35;   // the Big Gulp pickup makes the hole this much wider...
@@ -20,8 +20,11 @@ export const BIG_GULP_TIME = 6; // ...for this many seconds
 export const MAGNET_TIME = 5;
 export const CLOCK_ADD = 10;
 export const STUN_TIME = 0.8;   // a prickle ball slows the hole for this long
-export const STAR3 = 0.35;      // three stars: the goal met with this share of the clock left
-export const STAR2 = 0.15;
+export const STAR3 = 0.4;       // three stars: the goal met with this share of the clock left
+export const STAR2 = 0.2;
+export const CHASE = 0.5;       // a prickle ball rolls toward a hole this near (metres beyond its rim)...
+export const CHASE_SPEED = 0.5; // ...this fast (the hole is five times faster)...
+export const LEASH = 1.6;       // ...but never further than this from its spot
 
 export const radiusOf = size => R0 * GROW ** (size - 1);
 export const needFor = size => NEED0 * NEED_GROW ** (size - 1);
@@ -71,6 +74,7 @@ export class Game {
     this.goalKinds = new Set(this.goals.map(g => g.kind));
     this.ix = 0; this.iz = 0;
     this.swallowed = 0;
+    this.eaten = []; // what the hole has swallowed, in order (a prickle ball makes it cough some up)
     this.combo = 0; this.comboT = 0;
     this.travel = 0;
   }
@@ -140,11 +144,19 @@ export class Game {
     const pull = 2.2 * Math.sqrt(R / R0);
     for (const it of this.items) {
       if (it.state !== 'ground') continue;
-      // Prickle balls roll slowly around where they started.
+      // Prickle balls roll slowly round where they started, and toward a hole that comes near,
+      // on a leash: standing still beside one is asking for it.
       if (it.kind === 'grump') {
         const ph = it.id * 1.7;
-        it.x = it.home[0] + Math.cos(this.t * 0.9 + ph) * 0.45;
-        it.z = it.home[1] + Math.sin(this.t * 0.9 + ph) * 0.45;
+        const bx = Math.cos(this.t * 0.9 + ph) * 0.45, bz = Math.sin(this.t * 0.9 + ph) * 0.45;
+        it.cx ??= 0; it.cz ??= 0;
+        const gx = h.x - (it.home[0] + it.cx), gz = h.z - (it.home[1] + it.cz), gd = Math.hypot(gx, gz);
+        if (this.started && gd < h.R + CHASE + 0.45 && gd > 1e-6) { it.cx += (gx / gd) * CHASE_SPEED * dt; it.cz += (gz / gd) * CHASE_SPEED * dt; }
+        else { const back = Math.min(1, dt * 0.8); it.cx -= it.cx * back; it.cz -= it.cz * back; }
+        const cl = Math.hypot(it.cx, it.cz);
+        if (cl > LEASH) { it.cx *= LEASH / cl; it.cz *= LEASH / cl; }
+        it.x = it.home[0] + it.cx + bx;
+        it.z = it.home[1] + it.cz + bz;
       }
       let dx = h.x - it.x, dz = h.z - it.z;
       let d = Math.hypot(dx, dz);
@@ -170,6 +182,7 @@ export class Game {
         it.wobble = 1;
       }
       if (it.wobble > 0) it.wobble = Math.max(0, it.wobble - dt * 1.6);
+      if (it.popT > 0) it.popT = Math.max(0, it.popT - dt);
     }
 
     if (this.goals.every(g => g.got >= g.count)) {
@@ -192,12 +205,33 @@ export class Game {
     this.combo++; this.comboT = 0.45;
     const k = KINDS[it.kind];
     if (k.hazard) {
-      // A prickle ball: the hole shrinks a size and smarts for a moment.
+      // A prickle ball: the hole shrinks a size, smarts for a moment, and coughs up the last things
+      // it swallowed, about as much as the growth it lost. They land round it, out of the rim's
+      // reach, to be swallowed again: a sting costs time, and never leaves a level short of things.
+      const was = h.size;
+      const lost = (h.size > 1 ? needFor(h.size - 1) : 0) + h.xp;
       h.size = Math.max(1, h.size - 1);
       h.xp = 0;
       h.stunT = STUN_TIME;
       this.combo = 0;
-      ev.push({ type: 'ouch', id: it.id, size: h.size });
+      const out = [];
+      let back = 0;
+      while (this.eaten.length && back < lost && out.length < 40) {
+        const e = this.eaten.pop();
+        back += valueOf(e.kind);
+        out.push(e);
+      }
+      const R1 = radiusOf(h.size);
+      out.forEach((e, i) => {
+        const a = (i / out.length) * Math.PI * 2 + this.t;
+        const d = R1 + e.r + 0.7 + (i % 2) * 0.35;
+        e.x = Math.min(this.w / 2 - e.r - 0.1, Math.max(-this.w / 2 + e.r + 0.1, h.x + Math.cos(a) * d));
+        e.z = Math.min(this.d / 2 - e.r - 0.1, Math.max(-this.d / 2 + e.r + 0.1, h.z + Math.sin(a) * d));
+        e.state = 'ground'; e.fallT = 0; e.wobble = 0; e.pull = 0; e.popT = 0.45;
+        const g = this.goals.find(q => q.kind === e.kind);
+        if (g && e.counted) { g.got--; e.counted = false; }
+      });
+      ev.push({ type: 'ouch', id: it.id, size: h.size, shrank: h.size < was, coughed: out.map(e => e.id), kinds: [...new Set(out.map(e => e.kind))] });
       return;
     }
     if (k.pickup) {
@@ -210,9 +244,11 @@ export class Game {
     const value = valueOf(it.kind);
     const g = this.goals.find(q => q.kind === it.kind);
     let goal = false;
+    this.eaten.push(it);
     if (g && g.got < g.count) {
       g.got++;
       goal = true;
+      it.counted = true;
       if (g.got === g.count) ev.push({ type: 'goal', kind: it.kind });
     }
     ev.push({ type: 'gulp', id: it.id, kind: it.kind, value, goal, combo: this.combo });
