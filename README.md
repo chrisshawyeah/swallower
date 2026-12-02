@@ -22,15 +22,16 @@ and levels are Swallower's own.
   in the list and over the thing itself. The clock starts at the first move. Three stars for
   finishing with 40% of the clock left, two for 20%. Each size needs 50% more than the last.
 - Purple prickle balls (from level 7) roll slowly toward a hole that comes near, on a leash. One
-  that falls in shrinks the hole a size, slows it for 0.8 seconds, and makes it cough up the last
-  things it swallowed (about the growth it lost), which land round it to be swallowed again: a
-  sting costs time but never leaves a level short of things to grow on.
+  that falls in shrinks the hole a size (it keeps half that size's meter), slows it for 1.2
+  seconds while it swallows nothing, and makes it spit up to 8 of its latest things (filler
+  first) two to three hole widths away. A hole left with nothing it can swallow while a goal is
+  still too big grows by itself ("Starving!"), so no level can be left unwinnable.
 - Pickups on the board: Big Gulp, a gold star (a 35% wider hole for 6 seconds), clock (+10 seconds)
   and magnet (pulls things in for 5 seconds). The opening card explains each the first time.
 - The hole has two cartoon eyes on its far rim that look where it goes and blink.
-- The level's name opens every level with its stars, the restart button and "More games"
-  (Escape or P too, on a computer: the level page is the pause). Every level is open from the
-  start, as in Blockers.
+- The level's name opens every level with its stars, the restart button and "More games".
+  Opened mid-level (or with Escape or P on a computer) it is the pause, with a Resume button.
+  Every level is open from the start, as in Blockers.
 
 ## Files
 
@@ -50,33 +51,33 @@ and levels are Swallower's own.
 
 ## The levels
 
-Measured by the automated players (`node tools/difficulty.mjs --json`): the sharp one plays well,
-the casual one looks again only every 0.6 s, aims up to 25 degrees off and pushes 80%. "Share of
-clock" is the sharp player's time over the clock; it rises from about 20-30% in Picnic Park to
-45-55% on the farm.
+Measured by the automated players (`node tools/difficulty.mjs --json`): the sharp one plays well;
+the casual one looks again only every 0.6 s, aims up to 25 degrees off and pushes 80%. The clocks
+come from the casual player: its middle run of three uses about half the clock at level 1, rising
+to about 80% at level 20, the hardest (`node tools/difficulty.mjs --suggest`).
 
-| Level | Scene | Board (m) | Things | Prickle balls | Goals | Size needed | Clock (s) | Sharp player (s) | Share of clock | Casual player (s, 3 runs) | Casual stars |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Picnic Park | 7x11 | 59 | 0 | 24 apple | 1 | 25 | 4.97 | 20% | 6 / 6 / 6 | 3 3 3 |
-| 2 | Picnic Park | 8x12 | 72 | 0 | 34 cupcake + 10 juice | 1 | 50 | 13.7 | 27% | 16 / 14 / 15 | 3 3 3 |
-| 3 | Picnic Park | 9x13 | 88 | 0 | 30 donut + 3 bench | 4 | 45 | 12.5 | 28% | 16 / 15 / 15 | 3 3 3 |
-| 4 | Picnic Park | 10x14 | 88 | 0 | 30 sandwich + 5 tree | 3 | 45 | 13 | 29% | 19 / 20 / 15 | 3 3 3 |
-| 5 | Picnic Park | 11x15 | 104 | 0 | 40 apple + 1 cart | 7 | 50 | 16.1 | 32% | 20 / 20 / 19 | 3 3 3 |
-| 6 | Toy Room | 10x14 | 113 | 0 | 64 block + 14 duck | 1 | 45 | 14.1 | 31% | 17 / 17 / 16 | 3 3 3 |
-| 7 | Toy Room | 11x15 | 105 | 2 | 48 crayon + 10 car | 1 | 50 | 17.4 | 35% | 24 / 24 / 22 | 3 3 3 |
-| 8 | Toy Room | 12x16 | 84 | 5 | 10 drum + 6 robot | 2 | 40 | 14.43 | 36% | 20 / 18 / 21 | 3 3 3 |
-| 9 | Toy Room | 12x17 | 84 | 6 | 18 stacker + 5 toybox | 4 | 50 | 18.3 | 37% | 21 / 21 / 22 | 3 3 3 |
-| 10 | Toy Room | 13x18 | 159 | 6 | 1 bed + 56 block | 8 | 70 | 22.83 | 33% | 49 / 52 / 39 | 3 3 3 |
-| 11 | Beach Day | 13x18 | 115 | 5 | 60 shell + 18 bucket | 1 | 70 | 27.7 | 40% | 25 / 27 / 37 | 3 3 3 |
-| 12 | Beach Day | 14x19 | 120 | 8 | 44 starfish + 20 beachball | 1 | 60 | 25 | 42% | 30 / 30 / 31 | 3 3 3 |
-| 13 | Beach Day | 15x19 | 112 | 10 | 8 umbrella + 12 chair | 4 | 110 | 49.03 | 45% | 56 / 72 / 58 | 3 2 3 |
-| 14 | Beach Day | 15x20 | 115 | 11 | 9 sandcastle + 10 surf | 4 | 60 | 21.27 | 35% | 33 / 69 / 28 | 3 1 3 |
-| 15 | Beach Day | 15x21 | 123 | 11 | 1 hut + 30 beachball | 7 | 55 | 25.47 | 46% | 33 / 37 / 30 | 2 2 3 |
-| 16 | Sunny Farm | 15x20 | 186 | 12 | 96 carrot + 34 chick | 1 | 55 | 25.8 | 47% | 28 / 29 / 35 | 3 3 2 |
-| 17 | Sunny Farm | 16x21 | 143 | 14 | 52 pumpkin + 10 hay | 2 | 110 | 61 | 55% | 64 / 53 / 50 | 3 3 3 |
-| 18 | Sunny Farm | 17x22 | 131 | 18 | 16 fence + 12 barrow | 3 | 120 | 36 | 30% | 68 / 95 / 49 | 3 2 3 |
-| 19 | Sunny Farm | 17x23 | 138 | 13 | 7 tractor + 32 milk | 5 | 120 | 63.73 | 53% | 72 / 82 / 55 | 3 2 3 |
-| 20 | Sunny Farm | 18x24 | 181 | 15 | 1 barn + 4 tractor + 38 pumpkin | 9 | 65 | 32.1 | 49% | 31 / 49 / 34 | 3 3 3 |
+| Level | Scene | Board (m) | Things | Prickle balls | Goals | Size needed | Clock (s) | Sharp player (s) | Casual player, 3 runs (s, or lost) | Casual stars |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Picnic Park | 7x11 | 59 | 0 | 24 apple | 1 | 20 | 4.97 | 6 / 6 / 6 | 3 3 3 |
+| 2 | Picnic Park | 8x12 | 72 | 0 | 34 cupcake + 10 juice | 1 | 30 | 13.7 | 16 / 14 / 15 | 3 3 3 |
+| 3 | Picnic Park | 9x13 | 88 | 0 | 30 donut + 3 bench | 4 | 30 | 12.5 | 16 / 15 / 15 | 3 3 3 |
+| 4 | Picnic Park | 10x14 | 88 | 0 | 30 sandwich + 5 tree | 3 | 35 | 13 | 19 / 20 / 15 | 3 3 3 |
+| 5 | Picnic Park | 11x15 | 104 | 0 | 40 apple + 1 cart | 7 | 40 | 16.1 | 20 / 20 / 19 | 3 3 3 |
+| 6 | Toy Room | 10x14 | 113 | 0 | 64 block + 14 duck | 1 | 30 | 14.1 | 17 / 17 / 16 | 3 3 3 |
+| 7 | Toy Room | 11x15 | 105 | 2 | 48 crayon + 10 car | 1 | 40 | 17.4 | 24 / 24 / 22 | 3 3 3 |
+| 8 | Toy Room | 12x16 | 84 | 5 | 10 drum + 6 robot | 2 | 35 | 14.43 | 20 / 18 / 21 | 3 3 3 |
+| 9 | Toy Room | 12x17 | 84 | 6 | 18 stacker + 5 toybox | 4 | 35 | 19.37 | 21 / 21 / lost | 2 3 0 |
+| 10 | Toy Room | 13x18 | 159 | 6 | 1 bed + 56 block | 8 | 75 | 21.83 | 46 / 54 / 25 | 3 3 3 |
+| 11 | Beach Day | 13x18 | 115 | 5 | 60 shell + 18 bucket | 1 | 45 | 27.7 | 25 / 27 / 46 | 3 3 1 |
+| 12 | Beach Day | 14x19 | 120 | 8 | 44 starfish + 20 beachball | 1 | 45 | 25 | 30 / 30 / 31 | 2 2 2 |
+| 13 | Beach Day | 15x19 | 112 | 10 | 20 shell + 8 umbrella + 12 chair | 4 | 80 | 52.73 | 78 / 56 / 49 | 1 2 2 |
+| 14 | Beach Day | 15x20 | 115 | 11 | 9 sandcastle + 10 surf | 4 | 45 | 21.27 | 30 / 42 / 28 | 2 2 2 |
+| 15 | Beach Day | 15x21 | 123 | 11 | 1 hut + 30 beachball | 7 | 55 | 25.47 | 41 / 37 / 30 | 2 2 3 |
+| 16 | Sunny Farm | 15x20 | 186 | 12 | 96 carrot + 34 chick | 1 | 40 | 25.8 | 28 / 28 / 40 | 2 2 2 |
+| 17 | Sunny Farm | 16x21 | 143 | 14 | 52 pumpkin + 10 hay | 2 | 75 | 41.57 | 48 / 56 / 82 | 2 2 1 |
+| 18 | Sunny Farm | 17x22 | 131 | 18 | 16 fence + 12 barrow | 3 | 95 | 40.53 | 72 / 60 / 76 | 2 2 2 |
+| 19 | Sunny Farm | 17x23 | 138 | 13 | 7 tractor + 32 milk | 5 | 90 | 35.57 | 78 / 58 / 84 | 2 2 1 |
+| 20 | Sunny Farm | 18x24 | 181 | 15 | 1 barn + 4 tractor + 38 pumpkin | 9 | 50 | 33.83 | 31 / 35 / 50 | 2 3 2 |
 
 ## Check it
 
