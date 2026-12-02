@@ -21,6 +21,7 @@ export class Driver {
     this.rand = rng(seed + game.n * 31);
     this.plan = 0; this.target = null; this.wander = 0;
     this.skip = new Map(); // things given up on for now: id -> until when
+    this.tries = new Map(); // how often each thing was given up on
   }
 
   // The finger for the next dt seconds: [x, z], each -1 to 1.
@@ -39,7 +40,9 @@ export class Driver {
     dx /= len; dz /= len;
     // Of 16 headings, the one closest to the target's whose next half second does not run the
     // hole over a prickle ball.
-    const near = g.items.filter(it => it.kind === 'grump' && it.state === 'ground' && Math.hypot(it.x - h.x, it.z - h.z) < h.R + 2.5);
+    // A target given up on twice is worth a prickle ball: it goes straight for it.
+    const brave = target && (this.tries.get(target.id) || 0) >= 2;
+    const near = brave ? [] : g.items.filter(it => it.kind === 'grump' && it.state === 'ground' && Math.hypot(it.x - h.x, it.z - h.z) < h.R + 2.5);
     if (near.length) {
       const sp = Math.max(1, Math.hypot(h.vx, h.vz), 2.4);
       let bx = 0, bz = 0, bs = -Infinity;
@@ -60,7 +63,7 @@ export class Driver {
         const q = near.reduce((a, b) => (Math.hypot(a.x - h.x, a.z - h.z) < Math.hypot(b.x - h.x, b.z - h.z) ? a : b));
         const ax = h.x - q.x, az = h.z - q.z, l = Math.hypot(ax, az) || 1;
         bx = ax / l; bz = az / l;
-        if (target) this.skip.set(target.id, g.t + 3);
+        if (target) { this.skip.set(target.id, g.t + 3); this.tries.set(target.id, (this.tries.get(target.id) || 0) + 1); }
         this.plan = 0;
       }
       dx = bx; dz = bz;
@@ -70,8 +73,11 @@ export class Driver {
   }
 }
 
-export function playLevel(n, { style = 'sharp', seed = 1, dt = 1 / 30, limit = 600 } = {}) {
+// `clock` replaces the level's clock (the difficulty tool measures with a long one, to see how long
+// a level really takes).
+export function playLevel(n, { style = 'sharp', seed = 1, dt = 1 / 30, limit = 600, clock } = {}) {
   const g = new Game(n);
+  if (clock) g.time = g.timeLeft = clock;
   const drv = new Driver(g, { style, seed });
   let maxSize = 1, ouches = 0, pickups = 0;
   while (g.status === 'play' && g.t < limit) {
