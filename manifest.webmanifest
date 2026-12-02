@@ -1,0 +1,13 @@
+{
+  "name": "Swallower",
+  "short_name": "Swallower",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#a6e4ff",
+  "theme_color": "#a6e4ff",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,97 @@
+<!doctype html>
+<!-- long-ok: this is the game itself (app UI), not a page for Chris to read -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+  // Errors from the very first moment are kept for js/report.js, which tells GlitchTip about them; it
+  // loads only once the page has, so it never holds up the first screen (as in Blockers).
+  window.__errs = [];
+  addEventListener('error', function (e) { if (__errs.length < 8) __errs.push([e.error || { message: e.message, filename: e.filename, lineno: e.lineno, colno: e.colno }, 'onerror']); });
+  addEventListener('unhandledrejection', function (e) { if (__errs.length < 8) __errs.push([e.reason, 'onunhandledrejection']); });
+  addEventListener('load', function () { setTimeout(function () { import('./js/report.js').catch(function () {}); }, 0); });
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="build" content="dev">
+<meta name="theme-color" content="#a6e4ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Swallower">
+<meta name="description" content="Swallower: steer a hungry hole across toy-box scenes, swallow everything smaller than you, and grow. 20 levels.">
+<title>Swallower</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/game.css">
+<style>html,body{background:#a6e4ff;color:#2a1a3d}</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="js/levels.js">
+<link rel="modulepreload" href="js/logic.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/fx.js">
+<link rel="modulepreload" href="js/render.js">
+<link rel="modulepreload" href="js/models.js">
+<link rel="modulepreload" href="vendor/three.module.js">
+<link rel="modulepreload" href="vendor/three.core.js">
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <canvas id="fx"></canvas>
+  <header class="top">
+    <button class="level" id="level-btn" aria-haspopup="dialog" aria-label="Every level">
+      <b id="level-name">Level 1</b>
+      <span id="world-name">Picnic Park</span>
+      <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="clock" id="clock" role="timer" aria-label="Time left"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg><span id="clock-text">0:40</span></div>
+    <button class="sound" id="sound" aria-label="Sound" aria-pressed="true">
+      <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M3 9.5v5h4l5 4v-13l-5 4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+      <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M3 9.5v5h4l5 4v-13l-5 4z"/><path d="m16 9.5 5 5m0-5-5 5"/></svg>
+    </button>
+  </header>
+  <ul class="goals" id="goals" aria-label="Swallow these"></ul>
+  <div class="loading" id="loading"><div class="blob"></div><b>Digging the hole</b></div>
+  <div class="intro" id="intro" hidden>
+    <div class="card">
+      <small id="intro-world">Picnic Park</small>
+      <h2 id="intro-title">Level 1</h2>
+      <p id="intro-goal">Swallow 20 apples</p>
+      <ul class="intro-icons" id="intro-icons"></ul>
+      <p class="drag"><span class="hand" aria-hidden="true"></span><span id="intro-hint">Drag anywhere to move the hole</span></p>
+    </div>
+  </div>
+  <div class="card-wrap" id="end" hidden>
+    <div class="card end" role="dialog" aria-labelledby="end-title">
+      <h2 id="end-title">Level 1 done!</h2>
+      <div class="stars" id="end-stars"><i></i><i></i><i></i></div>
+      <p id="end-sub">12 seconds to spare</p>
+      <ul class="missing" id="end-missing"></ul>
+      <div class="buttons">
+        <button class="secondary" id="end-again">Play again</button>
+        <button class="primary" id="end-next">Next level</button>
+      </div>
+    </div>
+  </div>
+  <p class="sr" id="sr" aria-live="polite"></p>
+</div>
+<!-- every level on one page: the level's name opens it (js/main.js openLevels) -->
+<dialog class="levels" id="levels" aria-labelledby="levels-title">
+  <div class="sheet">
+    <header>
+      <h2 id="levels-title">Levels <small id="levels-total"></small></h2>
+      <button class="close" id="levels-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="scroll">
+      <div id="levels-list"></div>
+      <section class="more" aria-labelledby="more-title"><h3 id="more-title">More games</h3><ul id="more-games"></ul></section>
+    </div>
+    <footer><button class="restart" id="restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg><span id="restart-words">Restart this level</span></button></footer>
+  </div>
+</dialog>
+<label id="haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

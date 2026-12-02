@@ -1,0 +1,141 @@
+// The flat layer over the board: "+1" pops where things fall in, cheer words for a run of gulps,
+// confetti for a win, arrows at the screen's edge pointing to goal things out of sight, the hole's
+// "Size N" tag, and the faint ring and dot under the finger.
+
+const FONT = '900 {s}px "Nunito", ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif';
+const font = s => FONT.replace('{s}', Math.round(s));
+
+export class Fx {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.g = canvas.getContext('2d');
+    this.pops = [];
+    this.words = [];
+    this.confetti = [];
+    this.arrows = [];
+    this.tag = null;
+    this.finger = null;
+    this.resize();
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = dpr;
+    this.w = window.innerWidth; this.h = window.innerHeight;
+    this.canvas.width = Math.round(this.w * dpr);
+    this.canvas.height = Math.round(this.h * dpr);
+  }
+
+  // A number rising from where a thing went in; goal things in gold.
+  pop(x, y, text, gold) {
+    if (this.pops.length > 40) this.pops.shift();
+    this.pops.push({ x: x + (Math.random() - 0.5) * 24, y, text, gold, t: 0, life: 0.8 });
+  }
+
+  // A big word in the middle (a run of gulps, a size up, a prickle ball).
+  word(text, color = '#ffffff', size = 44) {
+    this.words = this.words.filter(w => w.t < 0.3);
+    this.words.push({ text, color, size, t: 0, life: 1.1 });
+  }
+
+  party() {
+    const colors = ['#ff4b5c', '#ffd23f', '#36c46f', '#3f7cff', '#ff6fb3', '#9a5cf5', '#ff9a2e', '#1fc6bd'];
+    for (let k = 0; k < 150; k++) {
+      this.confetti.push({
+        x: this.w / 2 + (Math.random() - 0.5) * 80, y: this.h * 0.4,
+        vx: (Math.random() - 0.5) * 900, vy: -300 - Math.random() * 750,
+        r: Math.random() * 6, vr: (Math.random() - 0.5) * 14,
+        w: 8 + Math.random() * 8, h: 4 + Math.random() * 5, color: colors[k % colors.length], life: 2.2 + Math.random(),
+      });
+    }
+  }
+
+  get busy() { return this.pops.length || this.words.length || this.confetti.length || this.arrows.length || this.tag || this.finger; }
+
+  draw(dt) {
+    const g = this.g, d = this.dpr;
+    g.setTransform(d, 0, 0, d, 0, 0);
+    g.clearRect(0, 0, this.w, this.h);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    // The finger's ring and dot.
+    if (this.finger) {
+      const f = this.finger;
+      g.globalAlpha = 0.45;
+      g.lineWidth = 3; g.strokeStyle = '#ffffff';
+      g.beginPath(); g.arc(f.ax, f.ay, f.reach, 0, 7); g.stroke();
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(f.x, f.y, 16, 0, 7); g.fill();
+      g.globalAlpha = 1;
+    }
+    // The hole's size tag.
+    if (this.tag) {
+      const { x, y, text, hot } = this.tag;
+      g.font = font(15);
+      const tw = g.measureText(text).width + 22;
+      g.fillStyle = hot ? '#ffd23f' : 'rgba(42,26,61,0.82)';
+      roundRect(g, x - tw / 2, y - 13, tw, 26, 13); g.fill();
+      g.fillStyle = hot ? '#2a1a3d' : '#ffffff';
+      g.fillText(text, x, y + 1);
+    }
+    // Arrows to goal things out of sight, on the screen's edge.
+    for (const a of this.arrows) {
+      g.save();
+      g.translate(a.x, a.y); g.rotate(a.angle);
+      g.fillStyle = '#ffffff'; g.strokeStyle = '#2a1a3d'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(16, 0); g.lineTo(-8, -12); g.lineTo(-3, 0); g.lineTo(-8, 12); g.closePath();
+      g.fill(); g.stroke();
+      g.restore();
+    }
+    // Pops.
+    for (const p of this.pops) {
+      p.t += dt;
+      const k = p.t / p.life;
+      const y = p.y - 70 * Math.sqrt(k);
+      const s = (p.gold ? 26 : 21) * (k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - (k - 0.15) * 0.15);
+      g.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
+      g.font = font(s);
+      g.lineWidth = 5; g.strokeStyle = '#2a1a3d';
+      g.strokeText(p.text, p.x, y);
+      g.fillStyle = p.gold ? '#ffd23f' : '#ffffff';
+      g.fillText(p.text, p.x, y);
+    }
+    g.globalAlpha = 1;
+    this.pops = this.pops.filter(p => p.t < p.life);
+    // Words: they bounce in, hold, and float away.
+    for (const w of this.words) {
+      w.t += dt;
+      const k = w.t / w.life;
+      const s = w.size * (k < 0.18 ? 0.4 + Math.sin((k / 0.18) * Math.PI * 0.75) * 0.8 : 1);
+      g.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
+      g.font = font(s);
+      const y = this.h * 0.3 - (k > 0.7 ? (k - 0.7) * 80 : 0);
+      g.lineWidth = Math.max(4, s * 0.16); g.strokeStyle = '#2a1a3d';
+      g.strokeText(w.text, this.w / 2, y);
+      g.fillStyle = w.color;
+      g.fillText(w.text, this.w / 2, y);
+    }
+    g.globalAlpha = 1;
+    this.words = this.words.filter(w => w.t < w.life);
+    // Confetti.
+    for (const c of this.confetti) {
+      c.life -= dt;
+      c.vy += 1400 * dt; c.vx *= 1 - 1.2 * dt;
+      c.x += c.vx * dt; c.y += c.vy * dt; c.r += c.vr * dt;
+      g.save(); g.translate(c.x, c.y); g.rotate(c.r);
+      g.globalAlpha = Math.min(1, c.life * 2);
+      g.fillStyle = c.color; g.fillRect(-c.w / 2, -c.h / 2, c.w, c.h * Math.abs(Math.cos(c.r * 1.7)));
+      g.restore();
+    }
+    g.globalAlpha = 1;
+    this.confetti = this.confetti.filter(c => c.life > 0 && c.y < this.h + 40);
+  }
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.arcTo(x + w, y, x + w, y + r, r);
+  g.lineTo(x + w, y + h - r); g.arcTo(x + w, y + h, x + w - r, y + h, r);
+  g.lineTo(x + r, y + h); g.arcTo(x, y + h, x, y + h - r, r);
+  g.lineTo(x, y + r); g.arcTo(x, y, x + r, y, r);
+  g.closePath();
+}

@@ -1,0 +1,252 @@
+// Swallower's rules, with no drawing: the hole, what it can swallow, how it grows, the goals, the
+// clock, the prickle balls and the pickups. js/main.js feeds it the finger and draws what it says;
+// the automated player (js/bot.js) and the tests drive the very same rules.
+//
+// The numbers come from the study of four hole games (~/work/rea/hole-games/SPEC.md): the hole grows
+// in steps ("Size N") with a meter for the next step, starts every level at size 1, crosses about
+// 2.5 of its own widths a second when small, and a thing falls in once its middle is over the hole
+// and it is small enough.
+import { KINDS, buildLevel } from './levels.js';
+
+export const R0 = 0.5;          // the hole's radius at size 1, in metres
+export const GROW = 1.2;        // each size is 20% wider than the one before
+export const FIT = 0.94;        // a thing fits when its r is at most this share of the hole's radius
+export const NEED0 = 8;         // worth to swallow to go from size 1 to 2 (eight apples)
+export const NEED_GROW = 1.44;  // each size needs 44% more: the hole's area grows by GROW squared
+export const MAX_SIZE = 12;
+export const ACCEL = 14;        // how fast the hole reaches the speed the finger asks for (per second)
+export const BIG_GULP = 1.35;   // the Big Gulp pickup makes the hole this much wider...
+export const BIG_GULP_TIME = 6; // ...for this many seconds
+export const MAGNET_TIME = 5;
+export const CLOCK_ADD = 10;
+export const STUN_TIME = 0.8;   // a prickle ball slows the hole for this long
+export const STAR3 = 0.35;      // three stars: the goal met with this share of the clock left
+export const STAR2 = 0.15;
+
+export const radiusOf = size => R0 * GROW ** (size - 1);
+export const needFor = size => NEED0 * NEED_GROW ** (size - 1);
+// What a thing adds to the growth meter: its footprint, counted in apples.
+export const valueOf = kind => Math.max(1, Math.round((KINDS[kind].r / 0.2) ** 2));
+// The smallest size whose hole takes a thing of this kind.
+export function sizeToFit(kind) {
+  const r = KINDS[kind].r;
+  for (let s = 1; s <= MAX_SIZE; s++) if (r <= FIT * radiusOf(s) + 1e-9) return s;
+  return Infinity;
+}
+// Top speed in metres a second: a bigger hole is faster, though less so than it is wider, so it
+// feels heavier while covering more ground.
+export const speedFor = R => 2.4 * (R / R0) ** 0.5;
+export const starsFor = (left, time) => (left / time >= STAR3 ? 3 : left / time >= STAR2 ? 2 : 1);
+
+// How long a swallowed thing takes to disappear down the hole (for the drawing; the rules count
+// it the moment it tips in).
+export const FALL_TIME = 0.6;
+
+export class Game {
+  constructor(n) {
+    const lv = buildLevel(n);
+    this.n = n;
+    this.lv = lv;
+    this.w = lv.w; this.d = lv.d;
+    this.time = lv.time;
+    this.timeLeft = lv.time;
+    this.t = 0;            // seconds since the level began, paused or not counted
+    this.started = false;  // the clock starts at the first move
+    this.played = 0;       // seconds the clock has run (a clock pickup adds time but not play)
+    this.paused = false;
+    this.status = 'play';  // then 'won' or 'lost'
+    this.stars = 0;
+    this.hole = {
+      x: lv.start[0], z: lv.start[1], vx: 0, vz: 0,
+      size: 1, xp: 0, R: radiusOf(1),
+      gulpT: 0, magnetT: 0, stunT: 0,
+    };
+    // Each thing: where it stands, and its state: 'ground', 'falling' (counted, sinking out of
+    // sight) or 'gone'. A falling thing keeps where it is relative to the hole as it sinks.
+    this.items = lv.items.map(it => ({
+      ...it, r: KINDS[it.kind].r, home: [it.x, it.z],
+      state: 'ground', fallT: 0, ox: 0, oz: 0, wobble: 0, pull: 0,
+    }));
+    this.goals = lv.goals.map(g => ({ ...g, got: 0 }));
+    this.goalKinds = new Set(this.goals.map(g => g.kind));
+    this.ix = 0; this.iz = 0;
+    this.swallowed = 0;
+    this.combo = 0; this.comboT = 0;
+    this.travel = 0;
+  }
+
+  // The finger: a direction on the board, its length from 0 (stand still) to 1 (full speed).
+  input(x, z) {
+    const len = Math.hypot(x, z);
+    if (len > 1) { x /= len; z /= len; }
+    this.ix = x; this.iz = z;
+    if (len > 0.05 && !this.started && this.status === 'play') this.started = true;
+  }
+
+  targetR() {
+    const h = this.hole;
+    return radiusOf(h.size) * (h.gulpT > 0 ? BIG_GULP : 1);
+  }
+
+  goalLeft(kind) {
+    const g = this.goals.find(q => q.kind === kind);
+    return g ? Math.max(0, g.count - g.got) : 0;
+  }
+
+  // Advances the game by dt seconds and says what happened, for the drawing and the sounds.
+  step(dt) {
+    const ev = [];
+    if (this.paused) return ev;
+    this.t += dt;
+    const h = this.hole;
+    // Things already falling sink on, whatever the state of the level.
+    for (const it of this.items) {
+      if (it.state !== 'falling') continue;
+      it.fallT += dt;
+      if (it.fallT <= 0) continue; // waiting its turn in the win's flourish
+      const k = Math.exp(-dt * 7);
+      it.ox *= k; it.oz *= k;
+      it.x = h.x + it.ox; it.z = h.z + it.oz;
+      if (it.fallT >= FALL_TIME) it.state = 'gone';
+    }
+    if (this.status !== 'play') return ev;
+
+    if (this.started) {
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      this.played += dt;
+    }
+    // The hole steers toward the finger's speed, and is slowed while stung.
+    const slow = h.stunT > 0 ? 0.45 : 1;
+    const top = speedFor(h.R) * slow;
+    const a = 1 - Math.exp(-dt * ACCEL);
+    h.vx += (this.ix * top - h.vx) * a;
+    h.vz += (this.iz * top - h.vz) * a;
+    const ox = h.x, oz = h.z;
+    h.x += h.vx * dt; h.z += h.vz * dt;
+    // The hole stays on the board, its whole mouth inside the edge.
+    const mx = Math.max(0, this.w / 2 - h.R), mz = Math.max(0, this.d / 2 - h.R);
+    h.x = Math.min(mx, Math.max(-mx, h.x));
+    h.z = Math.min(mz, Math.max(-mz, h.z));
+    this.travel += Math.hypot(h.x - ox, h.z - oz);
+    // The mouth eases to its size (a size up, a Big Gulp) rather than jumping.
+    h.R += (this.targetR() - h.R) * (1 - Math.exp(-dt * 8));
+    h.gulpT = Math.max(0, h.gulpT - dt);
+    h.magnetT = Math.max(0, h.magnetT - dt);
+    h.stunT = Math.max(0, h.stunT - dt);
+    this.comboT = Math.max(0, this.comboT - dt);
+    if (this.comboT === 0) this.combo = 0;
+
+    const R = h.R;
+    const pull = 2.2 * Math.sqrt(R / R0);
+    for (const it of this.items) {
+      if (it.state !== 'ground') continue;
+      // Prickle balls roll slowly around where they started.
+      if (it.kind === 'grump') {
+        const ph = it.id * 1.7;
+        it.x = it.home[0] + Math.cos(this.t * 0.9 + ph) * 0.45;
+        it.z = it.home[1] + Math.sin(this.t * 0.9 + ph) * 0.45;
+      }
+      let dx = h.x - it.x, dz = h.z - it.z;
+      let d = Math.hypot(dx, dz);
+      const fits = it.r <= FIT * R;
+      it.pull = 0;
+      if (fits && it.kind === 'grump') {
+        // A prickle ball is never drawn in: it falls only when the hole goes right over it.
+        if (d < R - it.r * 0.35) this.swallow(it, ev);
+      } else if (fits) {
+        // Near the rim a thing is drawn in; with the magnet on, from further away and faster.
+        const reach = h.magnetT > 0 ? R * 2.8 + it.r : R + it.r * 0.6 + 0.05;
+        if (d < reach && d > 1e-6) {
+          const sp = (h.magnetT > 0 ? Math.max(pull, 3.6) : pull) * dt;
+          const m = Math.min(sp, d);
+          it.x += (dx / d) * m; it.z += (dz / d) * m;
+          it.pull = 1;
+          dx = h.x - it.x; dz = h.z - it.z; d = Math.hypot(dx, dz);
+        }
+        if (d < R - it.r * 0.35) this.swallow(it, ev);
+      } else if (d < R + it.r * 0.5) {
+        // Too big: it rocks on the rim, and the screen says which size takes it.
+        if (it.wobble < 0.3) ev.push({ type: 'tooBig', id: it.id, kind: it.kind, size: sizeToFit(it.kind) });
+        it.wobble = 1;
+      }
+      if (it.wobble > 0) it.wobble = Math.max(0, it.wobble - dt * 1.6);
+    }
+
+    if (this.goals.every(g => g.got >= g.count)) {
+      this.status = 'won';
+      this.stars = starsFor(this.timeLeft, this.time);
+      ev.push({ type: 'won', stars: this.stars });
+    } else if (this.started && this.timeLeft <= 0) {
+      this.status = 'lost';
+      ev.push({ type: 'lost' });
+    }
+    return ev;
+  }
+
+  swallow(it, ev) {
+    const h = this.hole;
+    it.state = 'falling';
+    it.fallT = 0;
+    it.ox = it.x - h.x; it.oz = it.z - h.z;
+    this.swallowed++;
+    this.combo++; this.comboT = 0.45;
+    const k = KINDS[it.kind];
+    if (k.hazard) {
+      // A prickle ball: the hole shrinks a size and smarts for a moment.
+      h.size = Math.max(1, h.size - 1);
+      h.xp = 0;
+      h.stunT = STUN_TIME;
+      this.combo = 0;
+      ev.push({ type: 'ouch', id: it.id, size: h.size });
+      return;
+    }
+    if (k.pickup) {
+      if (it.kind === 'gulp') h.gulpT = BIG_GULP_TIME;
+      if (it.kind === 'magnet') h.magnetT = MAGNET_TIME;
+      if (it.kind === 'clock') this.timeLeft += CLOCK_ADD;
+      ev.push({ type: 'pickup', id: it.id, kind: it.kind });
+      return;
+    }
+    const value = valueOf(it.kind);
+    const g = this.goals.find(q => q.kind === it.kind);
+    let goal = false;
+    if (g && g.got < g.count) {
+      g.got++;
+      goal = true;
+      if (g.got === g.count) ev.push({ type: 'goal', kind: it.kind });
+    }
+    ev.push({ type: 'gulp', id: it.id, kind: it.kind, value, goal, combo: this.combo });
+    if (h.size < MAX_SIZE) {
+      h.xp += value;
+      while (h.size < MAX_SIZE && h.xp >= needFor(h.size)) {
+        h.xp -= needFor(h.size);
+        h.size++;
+        ev.push({ type: 'size', size: h.size });
+      }
+      if (h.size === MAX_SIZE) h.xp = 0;
+    }
+  }
+
+  // The win's flourish: things near the hole that fit drop in one after another, nearest first.
+  // Only for the eye: the level is already won and nothing more is counted.
+  finale() {
+    const h = this.hole;
+    const near = this.items
+      .filter(it => it.state === 'ground' && !KINDS[it.kind].hazard && it.r <= FIT * h.R && Math.hypot(it.x - h.x, it.z - h.z) < h.R * 3.6 + 1)
+      .sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))
+      .slice(0, 36);
+    near.forEach((it, i) => { it.state = 'falling'; it.fallT = -0.25 - i * 0.04; it.ox = it.x - h.x; it.oz = it.z - h.z; });
+    return near.length;
+  }
+
+  // The share of the way to the next size, 0 to 1.
+  meter() {
+    const h = this.hole;
+    return h.size >= MAX_SIZE ? 1 : Math.min(1, h.xp / needFor(h.size));
+  }
+
+  // What is still wanted, for the lose card: [{ kind, left }].
+  missing() {
+    return this.goals.filter(g => g.got < g.count).map(g => ({ kind: g.kind, left: g.count - g.got }));
+  }
+}
