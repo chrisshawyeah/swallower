@@ -67,6 +67,9 @@ export class Fx {
     }
   }
 
+  // A new level starts with none of the last one's pops, words, rings or confetti.
+  clear() { this.pops = []; this.words = []; this.rings = []; this.confetti = []; }
+
   // A picture from its address, made once.
   image(src) {
     this.images ||= new Map();

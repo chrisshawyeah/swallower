@@ -70,12 +70,12 @@ to about 80% at level 20, the hardest (`node tools/difficulty.mjs --suggest`).
 | 10 | Toy Room | 13x18 | 159 | 6 | 1 bed + 56 block | 8 | 75 | 21.83 | 46 / 54 / 25 | 3 3 3 |
 | 11 | Beach Day | 13x18 | 115 | 5 | 60 shell + 18 bucket | 1 | 45 | 27.7 | 25 / 27 / 46 | 3 3 1 |
 | 12 | Beach Day | 14x19 | 120 | 8 | 44 starfish + 20 beachball | 1 | 45 | 25 | 30 / 30 / 31 | 2 2 2 |
-| 13 | Beach Day | 15x19 | 112 | 10 | 20 shell + 8 umbrella + 12 chair | 4 | 80 | 52.73 | 78 / 56 / 49 | 1 2 2 |
+| 13 | Beach Day | 15x19 | 112 | 10 | 20 shell + 8 umbrella + 12 chair | 4 | 80 | 52.73 | 78 / 56 / 48 | 1 2 3 |
 | 14 | Beach Day | 15x20 | 115 | 11 | 9 sandcastle + 10 surf | 4 | 45 | 21.27 | 30 / 42 / 28 | 2 2 2 |
 | 15 | Beach Day | 15x21 | 123 | 11 | 1 hut + 30 beachball | 7 | 55 | 25.47 | 41 / 37 / 30 | 2 2 3 |
 | 16 | Sunny Farm | 15x20 | 186 | 12 | 96 carrot + 34 chick | 1 | 40 | 25.8 | 28 / 28 / 40 | 2 2 2 |
-| 17 | Sunny Farm | 16x21 | 143 | 14 | 52 pumpkin + 10 hay | 2 | 75 | 41.57 | 48 / 56 / 82 | 2 2 1 |
-| 18 | Sunny Farm | 17x22 | 131 | 18 | 16 fence + 12 barrow | 3 | 95 | 40.53 | 72 / 60 / 76 | 2 2 2 |
+| 17 | Sunny Farm | 16x21 | 143 | 14 | 52 pumpkin + 10 hay | 2 | 75 | 41.57 | 70 / 56 / 82 | 2 2 1 |
+| 18 | Sunny Farm | 17x22 | 131 | 18 | 16 fence + 12 barrow | 3 | 95 | 40.53 | 51 / 60 / 76 | 3 2 2 |
 | 19 | Sunny Farm | 17x23 | 138 | 13 | 7 tractor + 32 milk | 5 | 90 | 35.57 | 78 / 58 / 84 | 2 2 1 |
 | 20 | Sunny Farm | 18x24 | 181 | 15 | 1 barn + 4 tractor + 38 pumpkin | 9 | 50 | 33.83 | 31 / 35 / 50 | 2 3 2 |
 

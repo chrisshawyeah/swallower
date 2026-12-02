@@ -81,7 +81,7 @@ function bumpGoal(kind) {
 const clockEl = $('clock'), clockText = $('clock-text');
 function drawClock() {
   const s = Math.ceil(game.timeLeft);
-  clockEl.classList.toggle('low', state === 'play' && s <= 10); // and off the moment play stops
+  clockEl.classList.toggle('low', state === 'play' && !game.paused && s <= 10); // and off the moment play stops
   if (s === lastSecond) return;
   if (state === 'play' && s <= 10 && s > 0 && lastSecond > s) { sound.tick(s <= 5); }
   lastSecond = s;
@@ -97,6 +97,8 @@ function start(n) {
   if (newBuild && reloadAt(n)) return; // a level boundary: a new version loads now
   clearTimeout(endTimer);
   tagHot = 0;
+  touch = null; keys.clear(); // a finger or key held from the last level does not start this one
+  fx.clear();
   current = n;
   store.set(KEY.level, n);
   game = new Game(n);
@@ -177,6 +179,7 @@ gl.addEventListener('contextmenu', e => e.preventDefault());
 const KEYMAP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
 window.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's own shortcuts
+  if (e.repeat && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); return; } // held down, the page opens or closes once
   if (levelsBox.open) { if (e.key === 'p' || e.key === 'P') { e.preventDefault(); $('resume').click(); } return; } // P again carries on (Escape closes it by itself)
   if (KEYMAP[e.code]) {
     keys.add(e.code); e.preventDefault();
@@ -220,7 +223,7 @@ function work(now) {
   // a second at a time, rather than letting the game slow down.
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); // the first frame's time can be before `last`
   last = now;
-  if (!game || state === 'loading') return;
+  if (!game || state === 'loading' || state === 'gone') return;
   if (driver && (state === 'play' || state === 'intro')) game.input(...driver.steer(dt));
   else if (state === 'play' || state === 'intro') game.input(...fingerInput());
   else game.input(0, 0);
@@ -256,6 +259,7 @@ function handle(events) {
       for (const [n, w] of CHEERS) if (e.combo === n) fx.word(w, '#ffffff', 40);
     } else if (e.type === 'size') {
       render.sizeUp(); sound.sizeUp(); buzz.tick(0);
+      tagHot = 0; // "Size N eats this" may be this size now
       { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffd23f', c.r, c.r * 2.4, 0.6, 9); }
       fx.word(e.starving ? `Starving! Size ${e.size}` : `Size ${e.size}!`, '#ffd23f', 46);
       markReady();
@@ -271,6 +275,7 @@ function handle(events) {
       markReady();
     } else if (e.type === 'pickup') {
       sound.pickup(); buzz.tick(0);
+      if (e.kind === 'gulp') tagHot = 0;
       fx.word(PICKUP_WORDS[e.kind], '#ffd23f', 42);
     } else if (e.type === 'won') {
       won(e.stars);
@@ -320,13 +325,13 @@ function overlay(dt) {
       const c = render.project(h.x, 0, h.z);
       // A thing behind the camera shows mirrored: the way to it is the other way.
       const ang = q.behind ? Math.atan2(c.y - q.y, c.x - q.x) : Math.atan2(q.y - c.y, q.x - c.x);
-      // Where the line from the hole (or the nearest point of the safe box to it) to it leaves the safe box.
+      // Where the line from the hole to it leaves the safe box, kept inside the box (the hole can be
+      // outside it, under the goal bar).
       const bx0 = edge, bx1 = fx.w - edge, by0 = top, by1 = fx.h - edge;
-      c.x = Math.max(bx0, Math.min(bx1, c.x)); c.y = Math.max(by0, Math.min(by1, c.y));
       const tx = Math.cos(ang) > 0 ? (bx1 - c.x) / Math.cos(ang) : (bx0 - c.x) / Math.cos(ang);
       const ty = Math.sin(ang) > 0 ? (by1 - c.y) / Math.sin(ang) : (by0 - c.y) / Math.sin(ang);
       const t = Math.min(Math.abs(tx), Math.abs(ty));
-      fx.arrows.push({ x: c.x + Math.cos(ang) * t, y: c.y + Math.sin(ang) * t, angle: ang, icon: render.icon(g.kind) });
+      fx.arrows.push({ x: Math.max(bx0, Math.min(bx1, c.x + Math.cos(ang) * t)), y: Math.max(by0, Math.min(by1, c.y + Math.sin(ang) * t)), angle: ang, icon: render.icon(g.kind) });
     }
   } else { fx.tag = null; fx.arrows = []; fx.badges = []; }
   if (state === 'intro' && !intro.hidden) fx.arrows = [];
@@ -418,6 +423,7 @@ function openLevels() {
   $('levels-title').firstChild.textContent = midLevel ? 'Paused ' : 'Levels ';
   $('resume').hidden = !midLevel;
   if (game) game.paused = true;
+  touch = null; keys.clear();
   levelsBox.showModal();
   levelsBox.querySelector('.lv.current')?.scrollIntoView({ block: 'center' });
 }
@@ -439,7 +445,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     hiddenAt = Date.now();
     touch = null; keys.clear();
-    if (game && state === 'play') {
+    if (game && state === 'play' && !levelsBox.open) { // the open level page is the pause already
       game.paused = true; state = 'paused';
       $('intro-title').textContent = 'Paused';
       $('intro-goal').textContent = `Swallow ${goalWords(game.missing().map(m => ({ kind: m.kind, count: m.left })))}`;
@@ -489,13 +495,14 @@ async function checkForUpdate() {
 }
 const recheck = () => (newBuild ? loadNewBuildWhenFree() : checkForUpdate());
 const free = () => newBuild && !levelsBox.open && (
-  (state === 'intro' && !game.started) || ((state === 'won' || state === 'lost') && !$('end').hidden) || (state === 'paused' && reopenedAt > touchedAt) ||
+  (state === 'intro' && !game.started && !intro.hidden) || ((state === 'won' || state === 'lost') && !$('end').hidden) || (state === 'paused' && reopenedAt > touchedAt) ||
   (state === 'play' && reopenedAt > touchedAt));
 function loadNewBuildWhenFree() {
   if (!free()) return;
   reloadAt(state === 'won' ? (current + 1) % LEVELS.length : current); // where the card's Next goes
 }
 function reloadAt(n) {
+  if (state === 'gone') return true; // already on its way
   state = 'gone';
   store.set(KEY.level, n);
   store.set(KEY.update, `${newBuild}@${Date.now()}`);

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { LEVELS, KINDS, WORLDS, buildLevel } from '../js/levels.js';
 import { Game, sizeToFit } from '../js/logic.js';
+import { Fx as RealFx } from '../js/fx.js';
 
 const SRC = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 
@@ -38,8 +39,11 @@ class El {
 }
 
 let page;
+// The real effects layer (js/fx.js), drawing onto nothing, on a 1000x800 screen.
+const ctx2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+class TestFx extends RealFx { resize() { this.dpr = 1; this.w = 1000; this.h = 800; } }
 // Loads the page. `live` is the version the site serves; `files` answers each other fetch.
-async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200 } = {}) {
+async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200, realFx = false } = {}) {
   const els = new Map(), timers = [], win = {}, doc = {}, store = new Map(Object.entries(stored));
   const calls = { sound: [], replaced: [], renderDt: [] };
   let now = 1_000_000, perf = 5000, rafFn = null, seq = 0;
@@ -85,7 +89,10 @@ async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200 
     LEVELS, KINDS, WORLDS, buildLevel, Game, sizeToFit,
     Sound: function () { return sound; },
     Buzz: function () { return { tick() {}, on: true }; },
-    Fx: function () { deps.fx = this; Object.assign(this, { w: 1000, h: 800, arrows: [], badges: [], tag: null, finger: null, pop() {}, ring() {}, word() {}, party() {}, draw() {}, resize() {} }); },
+    Fx: function () {
+      if (realFx) return (deps.fx = new TestFx({ getContext: () => ctx2d }));
+      deps.fx = this; Object.assign(this, { w: 1000, h: 800, arrows: [], badges: [], tag: null, finger: null, pop() {}, ring() {}, word() {}, party() {}, draw() {}, resize() {}, clear() {} });
+    },
     Render: function () {
       Object.assign(this, {
         project: (...a) => page.project(...a), icon: () => 'icon.png', load() {}, resize() {}, gulp() {}, sizeUp() {},
@@ -151,7 +158,8 @@ test('Resume on the pause page, after the game was put away and a new version ca
   assert.equal(p.$('levels').open, true);
   assert.equal(p.$('resume').hidden, false);
   p.hide();
-  assert.equal(p.sw.state, 'paused');
+  assert.equal(p.sw.game.paused, true);
+  assert.equal(p.$('intro').hidden, true, 'no second pause card behind the page');
   await p.advance(31_000);
   p.live = 'v2';
   p.show();
@@ -171,7 +179,8 @@ test('P on the pause page, after the game was put away behind it, carries on too
   play(p);
   p.key('p');
   p.hide(); p.show();
-  assert.equal(p.sw.state, 'paused');
+  assert.equal(p.sw.game.paused, true);
+  assert.equal(p.$('intro').hidden, true, 'no second pause card behind the page');
   p.key('p');
   await p.advance(10);
   assert.equal(p.$('levels').open, false);
@@ -305,4 +314,136 @@ test('a file the new version no longer has (404) does not stop it loading', asyn
   const q = await load({ live: 'v2', files: f => (f === 'js/fx.js' ? 500 : 200) });
   await q.advance(4500);
   assert.deepEqual(q.calls.replaced, [], 'a file that fails some other way still holds it back');
+});
+
+test('a level chosen on the level page while a new version waits is the one that loads, and the old level stays still meanwhile', async () => {
+  const p = await load({ stored: { 'swallower.level': 2 } });
+  play(p);
+  p.live = 'v2';
+  await p.advance(4500); // the new version is fetched, and waits: the level is being played
+  assert.deepEqual(p.calls.replaced, []);
+  p.key('Escape');
+  p.$('levels').dispatch('click', { target: { closest: s => (s === '.lv' ? { dataset: { n: '6' } } : null) } });
+  assert.equal(p.calls.replaced.length, 1);
+  p.sw.game.timeLeft = 0.01; // the old level's clock would run out while the new page is fetched
+  await p.advance(10); // the page's close
+  for (let k = 0; k < 5; k++) p.frame();
+  await p.advance(3000);
+  assert.equal(p.calls.replaced.length, 1, 'one reload');
+  assert.equal(p.store.get('swallower.level'), '6');
+  // The win card loads the next level; Enter on it meanwhile does not send the reload back to this one.
+  const q = await load({ stored: { 'swallower.level': 2 } });
+  play(q);
+  q.live = 'v2';
+  await q.advance(4500);
+  events(q, { type: 'won', stars: 3 });
+  await q.advance(3000);
+  assert.equal(q.calls.replaced.length, 1);
+  q.key('Enter', 'Enter');
+  assert.equal(q.calls.replaced.length, 1);
+  assert.equal(q.store.get('swallower.level'), '3');
+});
+
+test('an arrow to a goal thing off to the side, with the hole under the goal bar, sits on that side', async () => {
+  const p = await load({ stored: { 'swallower.level': 2 } }); // a bench to swallow, at size 4
+  play(p);
+  const g = p.sw.game, h = g.hole;
+  const bench = g.items.find(it => it.kind === 'bench');
+  for (const it of g.items) if (it.kind === 'bench' && it !== bench) it.state = 'gone';
+  for (const y of [40, 50, 60]) { // a little above the hole, level with it, a little below
+    p.project = (x, _, z) => (x === bench.x && z === bench.z ? { x: 1200, y, behind: false } : x === h.x && z === h.z ? { x: 500, y: 50, behind: false } : { x: 400, y: 500, behind: false });
+    p.frame();
+    const a = p.fx.arrows[0];
+    assert.ok(Math.abs(a.x - 970) < 1e-6 && a.y === 60 + 34, `bench at y ${y}: arrow at ${a.x},${a.y}, not on the right edge`);
+  }
+});
+
+test('hiding the game behind the open pause page leaves one pause: closing the page carries on', async () => {
+  for (const close of ['levels-close', 'Escape']) {
+    const p = await load();
+    play(p);
+    p.key('Escape');
+    p.hide(); p.show();
+    if (close === 'Escape') p.$('levels').close(); // the browser's own Escape on a dialog
+    else p.$(close).click();
+    await p.advance(10);
+    assert.equal(p.sw.state, 'play', close);
+    assert.equal(p.sw.game.paused, false, close);
+    assert.equal(p.$('intro').hidden, true, close);
+  }
+});
+
+test('the clock stops throbbing red while the pause page is open', async () => {
+  const p = await load();
+  play(p);
+  p.sw.game.timeLeft = 5.5;
+  p.frame();
+  assert.equal(p.$('clock').classList.contains('low'), true);
+  p.key('Escape');
+  p.frame();
+  assert.equal(p.$('clock').classList.contains('low'), false);
+});
+
+test('a key held across a new level, or across the level page, does not start the level', async () => {
+  const p = await load();
+  play(p);
+  events(p, { type: 'won', stars: 3 });
+  await p.advance(3000);
+  p.key('ArrowRight', 'ArrowRight'); // held: no keyup
+  p.key('Enter', 'Enter');
+  p.frame();
+  assert.equal(p.sw.level, 1);
+  assert.equal(p.sw.state, 'intro', 'the next level waits for a move');
+  assert.equal(p.$('intro').hidden, false);
+  p.keyUp('ArrowRight');
+  // On the opening card: an arrow key and Escape in the same frame.
+  p.key('ArrowRight', 'ArrowRight');
+  p.key('Escape');
+  p.frame();
+  p.$('levels-close').click();
+  await p.advance(10);
+  p.frame();
+  assert.equal(p.sw.state, 'intro');
+});
+
+test('a new level starts without the last one\'s confetti, words and pops', async () => {
+  const p = await load({ realFx: true });
+  play(p);
+  events(p, { type: 'gulp', id: 0, value: 2, combo: 6, goal: false, kind: p.sw.game.items[0].kind }, { type: 'won', stars: 3 });
+  await p.advance(1500); // the card shows while the confetti still falls
+  assert.ok(p.fx.confetti.length && p.fx.words.length && p.fx.pops.length);
+  p.$('end-next').click();
+  assert.deepEqual([p.fx.confetti.length, p.fx.words.length, p.fx.pops.length, p.fx.rings.length], [0, 0, 0, 0]);
+});
+
+test('a new version waits while the finger that cleared the opening card is down', async () => {
+  const p = await load({ live: 'v2' });
+  p.$('gl').dispatch('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 });
+  await p.advance(4500);
+  assert.deepEqual(p.calls.replaced, []);
+});
+
+test('P or Escape held down opens the pause page once, and does not close it', async () => {
+  const p = await load();
+  play(p);
+  p.key('p', 'KeyP');
+  assert.equal(p.$('levels').open, true);
+  p.key('p', 'KeyP', { repeat: true });
+  assert.equal(p.$('levels').open, true, 'P repeating');
+  assert.equal(p.key('Escape', 'Escape', { repeat: true }).prevented, true, 'Escape repeating is kept from the dialog');
+  p.$('resume').click();
+  await p.advance(10);
+  p.key('Escape', 'Escape', { repeat: true });
+  assert.equal(p.$('levels').open, false, 'a held Escape does not open it again');
+});
+
+test('growing into the size, or a Big Gulp, ends "Size N eats this"', async () => {
+  for (const grow of [{ type: 'size', size: 4 }, { type: 'pickup', kind: 'gulp' }]) {
+    const p = await load();
+    play(p);
+    events(p, { type: 'tooBig', size: 4 });
+    assert.equal(p.fx.tag.text, 'Size 4 eats this');
+    events(p, grow);
+    assert.equal(p.fx.tag.text, `Size ${p.sw.game.hole.size}`, grow.type);
+  }
 });

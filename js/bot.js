@@ -46,7 +46,8 @@ export class Driver {
     // hole over a prickle ball.
     // A target given up on twice is worth a prickle ball: it goes straight for it.
     // Eight seconds without a swallow makes it brave until the next one.
-    if (g.swallowed !== this.ate) { this.ate = g.swallowed; this.ateAt = g.t; }
+    if (g.swallowed > this.ate) this.ateAt = g.t;
+    this.ate = g.swallowed; // a sting takes some back: that is no swallow
     const brave = target && ((this.tries.get(target.id) || 0) >= 2 || g.t - this.since > 6 || g.t - this.ateAt > 8);
     const near = brave ? [] : g.items.filter(it => it.kind === 'grump' && it.state === 'ground' && Math.hypot(it.x - h.x, it.z - h.z) < h.R + 2.5);
     if (near.length) {
