@@ -19,7 +19,8 @@ export const BIG_GULP = 1.35;   // the Big Gulp pickup makes the hole this much 
 export const BIG_GULP_TIME = 6; // ...for this many seconds
 export const MAGNET_TIME = 5;
 export const CLOCK_ADD = 10;
-export const STUN_TIME = 0.8;   // a prickle ball slows the hole for this long
+export const STUN_TIME = 1.2;   // a prickle ball slows the hole for this long, and it swallows nothing meanwhile
+export const SPIT = 8;          // ...and it spits out up to this many things
 export const STAR3 = 0.4;       // three stars: the goal met with this share of the clock left
 export const STAR2 = 0.2;
 export const CHASE = 0.5;       // a prickle ball rolls toward a hole this near (metres beyond its rim)...
@@ -44,6 +45,8 @@ export const starsFor = (left, time) => (left / time >= STAR3 ? 3 : left / time 
 // How long a swallowed thing takes to disappear down the hole (for the drawing; the rules count
 // it the moment it tips in).
 export const FALL_TIME = 0.6;
+// How long a coughed-up thing flies before it lands (for the drawing).
+export const POP_TIME = 0.6;
 
 export class Game {
   constructor(n) {
@@ -144,6 +147,8 @@ export class Game {
     const pull = 2.2 * Math.sqrt(R / R0);
     for (const it of this.items) {
       if (it.state !== 'ground') continue;
+      // A thing the hole coughed up is in the air until it lands.
+      if (it.popT > 0) { it.popT = Math.max(0, it.popT - dt); continue; }
       // Prickle balls roll slowly round where they started, and toward a hole that comes near,
       // on a leash: standing still beside one is asking for it.
       if (it.kind === 'grump') {
@@ -162,7 +167,9 @@ export class Game {
       let d = Math.hypot(dx, dz);
       const fits = it.r <= FIT * R;
       it.pull = 0;
-      if (fits && it.kind === 'grump') {
+      if (h.stunT > 0 && it.kind !== 'grump') {
+        // Stung, the hole swallows nothing (a prickle ball can still roll in).
+      } else if (fits && it.kind === 'grump') {
         // A prickle ball is never drawn in: it falls only when the hole goes right over it.
         if (d < R - it.r * 0.35) this.swallow(it, ev);
       } else if (fits) {
@@ -182,7 +189,19 @@ export class Game {
         it.wobble = 1;
       }
       if (it.wobble > 0) it.wobble = Math.max(0, it.wobble - dt * 1.6);
-      if (it.popT > 0) it.popT = Math.max(0, it.popT - dt);
+
+    }
+
+    // A hole with nothing left on the board it can swallow, and a goal still too big, is starving:
+    // it grows a size by itself, so no level can be left with no way to win.
+    this.hungerT = (this.hungerT || 0) + dt;
+    if (this.hungerT > 0.5) {
+      this.hungerT = 0;
+      if (this.started && h.size < MAX_SIZE && this.goals.some(g => g.got < g.count) &&
+          !this.items.some(q => q.state === 'ground' && !KINDS[q.kind].hazard && q.r <= FIT * radiusOf(h.size))) {
+        h.size++; h.xp = 0;
+        ev.push({ type: 'size', size: h.size, starving: true });
+      }
     }
 
     if (this.goals.every(g => g.got >= g.count)) {
@@ -205,33 +224,36 @@ export class Game {
     this.combo++; this.comboT = 0.45;
     const k = KINDS[it.kind];
     if (k.hazard) {
-      // A prickle ball: the hole shrinks a size, smarts for a moment, and coughs up the last things
-      // it swallowed, about as much as the growth it lost. They land round it, out of the rim's
-      // reach, to be swallowed again: a sting costs time, and never leaves a level short of things.
+      // A prickle ball: the hole shrinks a size (keeping half of that size's meter), smarts for a
+      // moment (slow, and swallowing nothing), and spits out a few of the last things it swallowed,
+      // filler before goal things, thrown two to three hole widths away to be swallowed again.
       const was = h.size;
-      const lost = (h.size > 1 ? needFor(h.size - 1) : 0) + h.xp;
-      h.size = Math.max(1, h.size - 1);
-      h.xp = 0;
+      if (h.size > 1) { h.size--; h.xp = needFor(h.size) * 0.5; } else h.xp = 0;
       h.stunT = STUN_TIME;
       this.combo = 0;
-      const out = [];
-      let back = 0;
-      while (this.eaten.length && back < lost && out.length < 40) {
-        const e = this.eaten.pop();
-        back += valueOf(e.kind);
-        out.push(e);
-      }
+      const recent = this.eaten.slice(-16);
+      const out = [...recent.filter(e => !this.goalKinds.has(e.kind)), ...recent.filter(e => this.goalKinds.has(e.kind))]
+        .slice(0, was > 1 ? SPIT : Math.ceil(SPIT / 2));
+      this.eaten = this.eaten.filter(e => !out.includes(e));
+      // They are thrown two to three hole widths out, in a ring.
       const R1 = radiusOf(h.size);
       out.forEach((e, i) => {
         const a = (i / out.length) * Math.PI * 2 + this.t;
-        const d = R1 + e.r + 0.7 + (i % 2) * 0.35;
-        e.x = Math.min(this.w / 2 - e.r - 0.1, Math.max(-this.w / 2 + e.r + 0.1, h.x + Math.cos(a) * d));
-        e.z = Math.min(this.d / 2 - e.r - 0.1, Math.max(-this.d / 2 + e.r + 0.1, h.z + Math.sin(a) * d));
-        e.state = 'ground'; e.fallT = 0; e.wobble = 0; e.pull = 0; e.popT = 0.45;
+        const d = R1 * 4 + e.r + 0.6 + (i % 3) * R1;
+        e.px = h.x; e.pz = h.z;
+        const land = ang => [
+          Math.min(this.w / 2 - e.r - 0.1, Math.max(-this.w / 2 + e.r + 0.1, h.x + Math.cos(ang) * d)),
+          Math.min(this.d / 2 - e.r - 0.1, Math.max(-this.d / 2 + e.r + 0.1, h.z + Math.sin(ang) * d)),
+        ];
+        // Thrown at the board's edge it would land by the hole: it goes the other way instead.
+        let [x, z] = land(a);
+        if (Math.hypot(x - h.x, z - h.z) < R1 * 3.2) [x, z] = land(a + Math.PI);
+        e.x = x; e.z = z;
+        e.state = 'ground'; e.fallT = 0; e.wobble = 0; e.pull = 0; e.popT = POP_TIME;
         const g = this.goals.find(q => q.kind === e.kind);
         if (g && e.counted) { g.got--; e.counted = false; }
       });
-      ev.push({ type: 'ouch', id: it.id, size: h.size, shrank: h.size < was, coughed: out.map(e => e.id), kinds: [...new Set(out.map(e => e.kind))] });
+      ev.push({ type: 'ouch', id: it.id, size: h.size, shrank: h.size < was, coughed: out.map(e => e.id), kinds: [...new Set(out.map(e => e.kind))], lostGoals: out.filter(e => this.goalKinds.has(e.kind)).length });
       return;
     }
     if (k.pickup) {

@@ -23,6 +23,7 @@ export class Driver {
     this.skip = new Map(); // things given up on for now: id -> until when
     this.tries = new Map(); // how often each thing was given up on
     this.since = 0;         // when the current target was chosen
+    this.ate = 0; this.ateAt = 0; // how many it had swallowed, and when that last changed
   }
 
   // The finger for the next dt seconds: [x, z], each -1 to 1.
@@ -44,7 +45,9 @@ export class Driver {
     // Of 16 headings, the one closest to the target's whose next half second does not run the
     // hole over a prickle ball.
     // A target given up on twice is worth a prickle ball: it goes straight for it.
-    const brave = target && ((this.tries.get(target.id) || 0) >= 2 || g.t - this.since > 6);
+    // Eight seconds without a swallow makes it brave until the next one.
+    if (g.swallowed !== this.ate) { this.ate = g.swallowed; this.ateAt = g.t; }
+    const brave = target && ((this.tries.get(target.id) || 0) >= 2 || g.t - this.since > 6 || g.t - this.ateAt > 8);
     const near = brave ? [] : g.items.filter(it => it.kind === 'grump' && it.state === 'ground' && Math.hypot(it.x - h.x, it.z - h.z) < h.R + 2.5);
     if (near.length) {
       const sp = Math.max(1, Math.hypot(h.vx, h.vz), 2.4);

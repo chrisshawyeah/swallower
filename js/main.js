@@ -102,6 +102,9 @@ function start(n) {
   driver = AUTOPLAY ? new Driver(game, { style: AUTOPLAY === 'casual' ? 'casual' : 'sharp' }) : null;
   render.load(game);
   const world = WORLDS[game.lv.world];
+  // The page behind the game, and the phone's bar above it, take the scene's sky.
+  document.documentElement.style.background = document.body.style.background = world.sky;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', world.sky);
   $('level-name').textContent = `Level ${n + 1}`;
   $('world-name').textContent = world.name;
   drawGoals();
@@ -128,7 +131,7 @@ function hintsFor(n) {
   if (n === 0) out.push([FINGER, desktop ? 'Arrow keys, or drag anywhere, to move the hole' : 'Drag anywhere to move the hole']);
   const big = game.goals.filter(g => sizeToFit(g.kind) > 1).sort((a, b) => sizeToFit(b.kind) - sizeToFit(a.kind))[0];
   if (big) out.push([img(big.kind), `Grow to size ${sizeToFit(big.kind)} to swallow ${big.count === 1 ? 'the ' + KINDS[big.kind].name : 'the ' + KINDS[big.kind].names}`]);
-  if (game.items.some(i => i.kind === 'grump')) out.push([img('grump'), 'Purple prickle balls roll at you and shrink you a size: steer clear']);
+  if (game.items.some(i => i.kind === 'grump')) out.push([img('grump'), 'Purple prickle balls roll at you: one shrinks the hole and makes it spit things out']);
   for (const kind of ['gulp', 'clock', 'magnet']) {
     const first = LEVELS.findIndex((_, k) => k <= n && buildLevelKinds(k).has(kind));
     if (first === n) out.push([img(kind), PICKUP_TIPS[kind]]);
@@ -172,7 +175,7 @@ gl.addEventListener('lostpointercapture', lift);
 gl.addEventListener('contextmenu', e => e.preventDefault());
 const KEYMAP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
 window.addEventListener('keydown', e => {
-  if (levelsBox.open) return;
+  if (levelsBox.open) { if (e.key === 'p' || e.key === 'P') { e.preventDefault(); closeLevels(); } return; } // P again carries on (Escape closes it by itself)
   if (KEYMAP[e.code]) {
     keys.add(e.code); e.preventDefault();
     touchedAt = Date.now();
@@ -196,7 +199,7 @@ function fingerInput() {
 }
 
 // ---------- the loop ----------
-let last = performance.now(), acc = 0;
+let last = performance.now(), acc = 0, warmTick = 0, warmNext = 0;
 // What each frame's own work cost, the last 600 frames, for the frame-time check (tools/perf.mjs):
 // the whole frame, one step of the rules (a slow frame runs several), and the drawing (setting up
 // every thing's place, and the calls to the graphics).
@@ -230,6 +233,9 @@ function work(now) {
   render.update(dt, game);
   overlay(dt);
   drawMs = performance.now() - t2;
+  // While nobody is playing (the opening card, a card between levels), the level page's pictures
+  // are drawn one at a time, so opening the page later does not stall.
+  if ((state === 'intro' || state === 'won' || state === 'lost') && ++warmTick % 8 === 0 && warmNext < LEVELS.length) render.icon(tileKind(warmNext++));
   drawClock();
 }
 
@@ -249,7 +255,7 @@ function handle(events) {
     } else if (e.type === 'size') {
       render.sizeUp(); sound.sizeUp(); buzz.tick(0);
       { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffd23f', c.r, c.r * 2.4, 0.6, 9); }
-      fx.word(`Size ${e.size}!`, '#ffd23f', 46);
+      fx.word(e.starving ? `Starving! Size ${e.size}` : `Size ${e.size}!`, '#ffd23f', 46);
       markReady();
     } else if (e.type === 'goal') {
       sound.goal();
@@ -258,7 +264,7 @@ function handle(events) {
     } else if (e.type === 'ouch') {
       sound.ouch(); buzz.tick(0);
       fx.word('Ouch!', '#c58cff', 48);
-      if (e.shrank) { const c = holeOnScreen(); fx.pop(c.x, c.y - c.r * 0.9, 'Size down', 'bad'); }
+      { const c = holeOnScreen(); fx.pop(c.x, c.y - c.r * 0.9, e.shrank ? 'Size down' : 'Spat out!', 'bad'); if (e.lostGoals) fx.pop(c.x + 40, c.y - c.r * 0.9 - 30, `−${e.lostGoals}`, 'bad'); }
       for (const kind of e.kinds) bumpGoal(kind);
       markReady();
     } else if (e.type === 'pickup') {
@@ -294,10 +300,10 @@ function overlay(dt) {
       for (const it of game.items) {
         if (it.kind !== g.kind || it.state !== 'ground') continue;
         const q = render.project(it.x, KINDS[it.kind].h + 0.25, it.z);
-        if (q.x > 0 && q.x < fx.w && q.y > 120 && q.y < fx.h) fx.badges.push({ x: q.x, y: q.y, text: `Size ${need}` });
+        if (q.x > 0 && q.x < fx.w && q.y > goalsEl.getBoundingClientRect().bottom + 24 && q.y < fx.h) fx.badges.push({ x: q.x, y: q.y, text: `Size ${need}` });
       }
     }
-    const top = 130, edge = 28;
+    const top = goalsEl.getBoundingClientRect().bottom + 34, edge = 30;
     for (const g of game.goals) {
       if (g.got >= g.count) continue;
       let best = null, bd = Infinity;
@@ -316,9 +322,10 @@ function overlay(dt) {
       const tx = Math.cos(ang) > 0 ? (bx1 - c.x) / Math.cos(ang) : (bx0 - c.x) / Math.cos(ang);
       const ty = Math.sin(ang) > 0 ? (by1 - c.y) / Math.sin(ang) : (by0 - c.y) / Math.sin(ang);
       const t = Math.min(Math.abs(tx), Math.abs(ty));
-      fx.arrows.push({ x: c.x + Math.cos(ang) * t, y: c.y + Math.sin(ang) * t, angle: ang });
+      fx.arrows.push({ x: c.x + Math.cos(ang) * t, y: c.y + Math.sin(ang) * t, angle: ang, icon: render.icon(g.kind) });
     }
   } else { fx.tag = null; fx.arrows = []; fx.badges = []; }
+  if (state === 'intro' && !intro.hidden) fx.arrows = [];
   fx.finger = touch && state === 'play' && !driver ? { ax: touch.ax, ay: touch.ay, x: touch.x, y: touch.y, reach: REACH } : null;
   fx.draw(dt);
 }
@@ -351,7 +358,7 @@ function showEnd(win, stars) {
   for (let k = 0; k < 3; k++) { starEls[k].className = ''; if (win && k < stars) { void starEls[k].offsetWidth; starEls[k].className = 'on'; sound.star(k); } }
   const spare = Math.ceil(game.timeLeft);
   $('end-sub').textContent = win
-    ? (last ? `${bestStars.reduce((a, b) => a + b, 0)} of ${LEVELS.length * 3} stars. ${spare} seconds to spare.` : `${spare} second${spare === 1 ? '' : 's'} to spare`)
+    ? (last ? `${bestStars.reduce((a, b) => a + b, 0)} of ${LEVELS.length * 3} stars. ${spare} seconds to spare.` : `${spare} second${spare === 1 ? '' : 's'} to spare · ${game.swallowed} swallowed · size ${game.hole.size}`)
     : (closeness() >= 0.8 ? 'So close! Still to swallow:' : 'Still to swallow:');
   $('end-missing').innerHTML = win ? '' : game.missing().map(m => `<li><img alt="" src="${render.icon(m.kind)}">${m.left}</li>`).join('');
   $('end-again').textContent = win ? 'Play again' : 'Levels';
@@ -390,13 +397,19 @@ function renderLevels() {
     if (!worlds.length || worlds[worlds.length - 1].id !== lv.world) worlds.push({ id: lv.world, levels: [] });
     worlds[worlds.length - 1].levels.push(i);
   });
-  $('levels-list').innerHTML = worlds.map(w => `<h3><i style="background:${WORLDS[w.id].ground}"></i>${WORLDS[w.id].name}</h3><ol>` +
-    w.levels.map(i => `<li><button class="lv${i === current ? ' current' : ''}" data-n="${i}" aria-label="Level ${i + 1}, ${bestStars[i]} star${bestStars[i] === 1 ? '' : 's'}">${i + 1}<span class="s">${[0, 1, 2].map(k => `<i class="${k < bestStars[i] ? 'on' : ''}"></i>`).join('')}</span></button></li>`).join('') +
+  $('levels-list').innerHTML = worlds.map(w => `<h3><i style="background:${WORLDS[w.id].lip}"></i>${WORLDS[w.id].name}</h3><ol>` +
+    w.levels.map(i => `<li><button class="lv${i === current ? ' current' : ''}" data-n="${i}" aria-label="Level ${i + 1}, ${bestStars[i]} star${bestStars[i] === 1 ? '' : 's'}"><img alt="" src="${render.icon(tileKind(i))}">${i + 1}<span class="s">${[0, 1, 2].map(k => `<i class="${k < bestStars[i] ? 'on' : ''}"></i>`).join('')}</span></button></li>`).join('') +
     '</ol>').join('');
 }
+// The picture on a level's tile: its showpiece, else its first goal.
+const tileKind = i => { const goals = LEVELS[i].goals.map(g => g[0]); return goals.find(k => KINDS[k].star) || goals[0]; };
 function openLevels() {
   if (!game) return;
   renderLevels();
+  // Opened in the middle of a level, the page is the pause: it says so and offers to carry on.
+  const midLevel = (state === 'play' || state === 'paused') && game.started;
+  $('levels-title').firstChild.textContent = midLevel ? 'Paused ' : 'Levels ';
+  $('resume').hidden = !midLevel;
   if (game) game.paused = true;
   levelsBox.showModal();
   levelsBox.querySelector('.lv.current')?.scrollIntoView({ block: 'center' });
@@ -411,6 +424,7 @@ levelsBox.addEventListener('click', e => {
   if (b) { sound.tap(); closeLevels(); start(Number(b.dataset.n)); }
 });
 $('restart').addEventListener('click', () => { sound.tap(); closeLevels(); start(current); });
+$('resume').addEventListener('click', () => { sound.tap(); closeLevels(); });
 
 // ---------- away and back ----------
 // Put away mid-level, the clock stops and waits for the next touch.

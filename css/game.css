@@ -110,6 +110,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card-wrap[hidden] { display: none; }
 .card-wrap .card { animation: rise 0.4s cubic-bezier(.2, 1.6, .4, 1); }
 .stars { display: flex; justify-content: center; gap: 6px; margin: 6px 0 2px; }
+.stars[hidden], .missing:empty { display: none; }
 .stars i {
   width: 58px; height: 58px; display: block; background: #d9cfe6;
   clip-path: polygon(50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 93%, 50% 72%, 21% 93%, 31% 58%, 3% 37%, 38% 36%);
@@ -151,6 +152,8 @@ dialog.levels::backdrop { background: rgba(42, 26, 61, 0.45); }
   display: grid; place-content: center; justify-items: center; gap: 2px; padding: 0; font-size: 22px; font-weight: 900;
 }
 .levels .lv.current { outline: 4px solid var(--pink); outline-offset: 2px; }
+.levels .lv { position: relative; }
+.levels .lv img { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; opacity: 0.95; }
 .levels .lv .s { display: flex; gap: 1px; }
 .levels .lv .s i { width: 13px; height: 13px; background: #d9cfe6; clip-path: polygon(50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 93%, 50% 72%, 21% 93%, 31% 58%, 3% 37%, 38% 36%); }
 .levels .lv .s i.on { background: #f5b400; }
@@ -162,8 +165,15 @@ dialog.levels::backdrop { background: rgba(42, 26, 61, 0.45); }
 .more a b { font-weight: 900; }
 .more a svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .levels footer { padding: 10px 14px 14px; border-top: 3px dashed rgba(42, 26, 61, 0.2); }
+.levels footer { display: flex; gap: 10px; }
+.resume {
+  flex: 1; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 3px solid var(--ink);
+  border-radius: 18px; background: var(--green); color: #fff; font-size: 18px; font-weight: 900; box-shadow: 0 4px 0 var(--ink);
+}
+.resume[hidden] { display: none; }
+.resume svg { width: 20px; height: 20px; fill: #fff; }
 .restart {
-  width: 100%; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 3px solid var(--ink);
+  flex: 1; width: 100%; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 3px solid var(--ink);
   border-radius: 18px; background: var(--gold); font-size: 18px; font-weight: 900; box-shadow: 0 4px 0 var(--ink);
 }
 .restart svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
