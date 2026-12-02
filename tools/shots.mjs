@@ -28,13 +28,14 @@ for (const size of sizes) {
   page.on('pageerror', e => errors.push(`${size.name}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error') errors.push(`${size.name} console: ${m.text()}`); });
   for (const n of levels) {
-    await page.goto(`${base}?level=${n}&autoplay=sharp`, { waitUntil: 'load' });
-    await page.waitForFunction(() => globalThis.swallower?.state === 'intro' || globalThis.swallower?.state === 'play', null, { timeout: 30000 });
-    // The goal card before the first move: stop the automated player for a moment by pausing.
-    await page.evaluate(() => { const g = globalThis.swallower.game; g.paused = true; });
-    await page.waitForTimeout(400);
+    // The level's opening card, before the first move.
+    await page.goto(`${base}?level=${n}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => globalThis.swallower?.state === 'intro', null, { timeout: 30000 });
+    await page.waitForTimeout(700);
     await page.screenshot({ path: `${out}/${size.name}-level${n}-start.png` });
-    await page.evaluate(() => { globalThis.swallower.game.paused = false; });
+    // Then the automated player plays for a while.
+    await page.goto(`${base}?level=${n}&autoplay=sharp`, { waitUntil: 'load' });
+    await page.waitForFunction(() => globalThis.swallower?.state === 'play', null, { timeout: 30000 });
     await page.waitForTimeout(play * 1000);
     await page.screenshot({ path: `${out}/${size.name}-level${n}-play.png` });
     const s = await page.evaluate(() => ({ state: globalThis.swallower.state, size: globalThis.swallower.game.hole.size, swallowed: globalThis.swallower.game.swallowed }));

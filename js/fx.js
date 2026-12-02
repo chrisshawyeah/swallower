@@ -13,6 +13,7 @@ export class Fx {
     this.words = [];
     this.confetti = [];
     this.arrows = [];
+    this.rings = [];
     this.tag = null;
     this.finger = null;
     this.resize();
@@ -30,6 +31,12 @@ export class Fx {
   pop(x, y, text, gold) {
     if (this.pops.length > 40) this.pops.shift();
     this.pops.push({ x: x + (Math.random() - 0.5) * 24, y, text, gold, t: 0, life: 0.8 });
+  }
+
+  // A ring that grows from (x, y) and fades: a puff where something big went in, a burst at a size up.
+  ring(x, y, color, r0, r1, life = 0.4, width = 6) {
+    if (this.rings.length > 12) this.rings.shift();
+    this.rings.push({ x, y, color, r0, r1, life, t: 0, width });
   }
 
   // A big word in the middle (a run of gulps, a size up, a prickle ball).
@@ -50,7 +57,7 @@ export class Fx {
     }
   }
 
-  get busy() { return this.pops.length || this.words.length || this.confetti.length || this.arrows.length || this.tag || this.finger; }
+  get busy() { return this.pops.length || this.words.length || this.confetti.length || this.arrows.length || this.rings.length || this.tag || this.finger; }
 
   draw(dt) {
     const g = this.g, d = this.dpr;
@@ -77,6 +84,16 @@ export class Fx {
       g.fillStyle = hot ? '#2a1a3d' : '#ffffff';
       g.fillText(text, x, y + 1);
     }
+    // Rings.
+    for (const r of this.rings) {
+      r.t += dt;
+      const k = Math.min(1, r.t / r.life), e = 1 - (1 - k) ** 3;
+      g.globalAlpha = 1 - k;
+      g.strokeStyle = r.color; g.lineWidth = r.width * (1 - k * 0.6);
+      g.beginPath(); g.ellipse(r.x, r.y, r.r0 + (r.r1 - r.r0) * e, (r.r0 + (r.r1 - r.r0) * e) * 0.8, 0, 0, 7); g.stroke();
+    }
+    g.globalAlpha = 1;
+    this.rings = this.rings.filter(r => r.t < r.life);
     // Arrows to goal things out of sight, on the screen's edge.
     for (const a of this.arrows) {
       g.save();
