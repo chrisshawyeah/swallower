@@ -2,7 +2,7 @@
 // pickups, winning and losing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, radiusOf, sizeToFit, valueOf, needFor, FIT, STAR3, STAR2, starsFor, CLOCK_ADD, BIG_GULP, MAX_SIZE, SPIT } from '../js/logic.js';
+import { Game, radiusOf, sizeToFit, valueOf, needFor, FIT, STAR3, STAR2, starsFor, CLOCK_ADD, BIG_GULP, MAX_SIZE, SPIT, EDGE } from '../js/logic.js';
 
 // A game on level 1 with its board emptied, to place things by hand.
 function bare(n = 0) {
@@ -143,6 +143,11 @@ test('a finger too slight to start the clock does not move the hole either, nor 
   g.paused = true;
   g.input(1, 0);
   assert.equal(g.started, false);
+  // ...and a push made while paused does not move the hole once play carries on.
+  g.paused = false;
+  g.step(1 / 60);
+  assert.equal(g.hole.x, x0);
+  assert.equal(g.hole.vx, 0);
 });
 
 test('the hole moves the way the finger says, about 2.5 hole widths a second when small', () => {
@@ -156,11 +161,61 @@ test('the hole moves the way the finger says, about 2.5 hole widths a second whe
   assert.ok(speed / (2 * g.hole.R) > 2 && speed / (2 * g.hole.R) < 3, `speed ${speed}`);
 });
 
-test('the hole stays on the board', () => {
+test('the hole stays on the board: its mouth hangs over an edge by at most 30% of its radius', () => {
   const g = bare();
   run(g, 10, 1, -1);
-  assert.ok(g.hole.x <= g.w / 2 - g.hole.R + 1e-9);
-  assert.ok(g.hole.z >= -g.d / 2 + g.hole.R - 1e-9);
+  assert.ok(g.hole.x <= g.w / 2 - g.hole.R * EDGE + 1e-9);
+  assert.ok(g.hole.z >= -g.d / 2 + g.hole.R * EDGE - 1e-9);
+  assert.ok(g.hole.x + g.hole.R - g.w / 2 <= 0.3 * g.hole.R, 'overhang');
+});
+
+test('at every size, and at the largest with a Big Gulp, the hole swallows a small thing in each corner of every board', () => {
+  const small = Object.keys(KINDS).filter(k => !KINDS[k].hazard && !KINDS[k].pickup).sort((a, b) => KINDS[a].r - KINDS[b].r)[0];
+  const cases = [];
+  for (let n = 0; n < 20; n++) cases.push([n, MAX_SIZE, false], [n, MAX_SIZE, true]);
+  for (let s = 1; s < MAX_SIZE; s++) cases.push([19, s, false]);
+  for (const [n, size, gulp] of cases) {
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const g = new Game(n);
+      for (const it of g.items) it.state = 'gone';
+      const r = KINDS[small].r;
+      const it = put(g, small, sx * (g.w / 2 - r), sz * (g.d / 2 - r));
+      // A goal not on the board, so the level goes on.
+      g.goals = [{ kind: 'grump', count: 1, got: 0 }];
+      Object.assign(g.hole, { size, gulpT: gulp ? 100 : 0 });
+      g.hole.R = g.targetR();
+      g.time = g.timeLeft = 1000;
+      run(g, 20, sx, sz);
+      assert.notEqual(it.state, 'ground', `level ${n + 1} (${g.w}x${g.d}), size ${size}${gulp ? ' with a Big Gulp' : ''}: the ${small} in the ${sx},${sz} corner is left`);
+    }
+  }
+});
+
+test('the goal met, nothing later in the same step takes the win back', () => {
+  const g = bare();
+  const h = g.hole;
+  Object.assign(h, { size: MAX_SIZE, R: radiusOf(MAX_SIZE) });
+  const goal = g.goals[0];
+  goal.got = goal.count - 1;
+  for (const q of g.goals.slice(1)) q.got = q.count;
+  // The last goal thing, then a prickle ball, both under the hole: one step swallows both.
+  const last = put(g, goal.kind, h.x, h.z);
+  put(g, 'grump', h.x, h.z);
+  g.started = true;
+  const ev = g.step(1 / 60);
+  assert.notEqual(last.state, 'ground');
+  assert.equal(goal.got, goal.count);
+  assert.equal(g.status, 'won');
+  assert.ok(!ev.some(e => e.type === 'ouch'));
+});
+
+test('what the hole can eat counts a Big Gulp', () => {
+  const g = bare();
+  const kind = Object.keys(KINDS).find(k => sizeToFit(k) === 2);
+  assert.equal(g.canEat(kind), false);
+  g.hole.gulpT = 3;
+  assert.equal(g.canEat(kind), true);
+  assert.equal(KINDS[kind].r <= FIT * radiusOf(1) * BIG_GULP, true);
 });
 
 test('a prickle ball shrinks the hole a size and slows it', () => {

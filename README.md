@@ -59,25 +59,25 @@ to about 80% at level 20, the hardest (`node tools/difficulty.mjs --suggest`).
 | Level | Scene | Board (m) | Things | Prickle balls | Goals | Size needed | Clock (s) | Sharp player (s) | Casual player, 3 runs (s, or lost) | Casual stars |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | Picnic Park | 7x11 | 59 | 0 | 24 apple | 1 | 20 | 4.97 | 6 / 6 / 6 | 3 3 3 |
-| 2 | Picnic Park | 8x12 | 72 | 0 | 34 cupcake + 10 juice | 1 | 30 | 13.7 | 16 / 14 / 15 | 3 3 3 |
+| 2 | Picnic Park | 8x12 | 72 | 0 | 34 cupcake + 10 juice | 1 | 30 | 13.37 | 16 / 14 / 15 | 3 3 3 |
 | 3 | Picnic Park | 9x13 | 88 | 0 | 30 donut + 3 bench | 4 | 30 | 12.5 | 16 / 15 / 15 | 3 3 3 |
-| 4 | Picnic Park | 10x14 | 88 | 0 | 30 sandwich + 5 tree | 3 | 35 | 13 | 19 / 20 / 15 | 3 3 3 |
-| 5 | Picnic Park | 11x15 | 104 | 0 | 40 apple + 1 cart | 7 | 40 | 16.1 | 20 / 20 / 19 | 3 3 3 |
+| 4 | Picnic Park | 10x14 | 88 | 0 | 30 sandwich + 5 tree | 3 | 35 | 13 | 19 / 20 / 16 | 3 3 3 |
+| 5 | Picnic Park | 11x15 | 104 | 0 | 40 apple + 1 cart | 7 | 40 | 15.43 | 20 / 23 / 19 | 3 3 3 |
 | 6 | Toy Room | 10x14 | 113 | 0 | 64 block + 14 duck | 1 | 30 | 14.1 | 17 / 17 / 16 | 3 3 3 |
-| 7 | Toy Room | 11x15 | 105 | 2 | 48 crayon + 10 car | 1 | 40 | 17.4 | 24 / 24 / 22 | 3 3 3 |
-| 8 | Toy Room | 12x16 | 84 | 5 | 10 drum + 6 robot | 2 | 35 | 14.43 | 20 / 18 / 21 | 3 3 3 |
-| 9 | Toy Room | 12x17 | 84 | 6 | 18 stacker + 5 toybox | 4 | 35 | 19.37 | 21 / 21 / lost | 2 3 0 |
-| 10 | Toy Room | 13x18 | 159 | 6 | 1 bed + 56 block | 8 | 75 | 21.83 | 46 / 54 / 25 | 3 3 3 |
-| 11 | Beach Day | 13x18 | 115 | 5 | 60 shell + 18 bucket | 1 | 45 | 27.7 | 25 / 27 / 46 | 3 3 1 |
-| 12 | Beach Day | 14x19 | 120 | 8 | 44 starfish + 20 beachball | 1 | 45 | 25 | 30 / 30 / 31 | 2 2 2 |
-| 13 | Beach Day | 15x19 | 112 | 10 | 20 shell + 8 umbrella + 12 chair | 4 | 80 | 52.73 | 78 / 56 / 48 | 1 2 3 |
-| 14 | Beach Day | 15x20 | 115 | 11 | 9 sandcastle + 10 surf | 4 | 45 | 21.27 | 30 / 42 / 28 | 2 2 2 |
-| 15 | Beach Day | 15x21 | 123 | 11 | 1 hut + 30 beachball | 7 | 55 | 25.47 | 41 / 37 / 30 | 2 2 3 |
-| 16 | Sunny Farm | 15x20 | 186 | 12 | 96 carrot + 34 chick | 1 | 40 | 25.8 | 28 / 28 / 40 | 2 2 2 |
-| 17 | Sunny Farm | 16x21 | 143 | 14 | 52 pumpkin + 10 hay | 2 | 75 | 41.57 | 70 / 56 / 82 | 2 2 1 |
-| 18 | Sunny Farm | 17x22 | 131 | 18 | 16 fence + 12 barrow | 3 | 95 | 40.53 | 51 / 60 / 76 | 3 2 2 |
-| 19 | Sunny Farm | 17x23 | 138 | 13 | 7 tractor + 32 milk | 5 | 90 | 35.57 | 78 / 58 / 84 | 2 2 1 |
-| 20 | Sunny Farm | 18x24 | 181 | 15 | 1 barn + 4 tractor + 38 pumpkin | 9 | 50 | 33.83 | 31 / 35 / 50 | 2 3 2 |
+| 7 | Toy Room | 11x15 | 105 | 2 | 48 crayon + 10 car | 1 | 40 | 16.83 | 24 / 24 / 22 | 3 3 3 |
+| 8 | Toy Room | 12x16 | 84 | 5 | 10 drum + 6 robot | 2 | 35 | 14.43 | 17 / 18 / 21 | 3 3 3 |
+| 9 | Toy Room | 12x17 | 84 | 6 | 18 stacker + 5 toybox | 4 | 35 | 14.93 | 22 / 21 / 22 | 2 3 2 |
+| 10 | Toy Room | 13x18 | 159 | 6 | 1 bed + 56 block | 8 | 75 | 19.93 | 25 / 24 / 29 | 3 3 3 |
+| 11 | Beach Day | 13x18 | 115 | 5 | 60 shell + 18 bucket | 1 | 45 | 27.83 | 25 / 27 / 44 | 3 3 2 |
+| 12 | Beach Day | 14x19 | 120 | 8 | 44 starfish + 20 beachball | 1 | 45 | 25.07 | 30 / 31 / 31 | 2 2 2 |
+| 13 | Beach Day | 15x19 | 112 | 10 | 20 shell + 8 umbrella + 12 chair | 4 | 80 | 49.77 | 62 / 69 / 48 | 2 2 3 |
+| 14 | Beach Day | 15x20 | 115 | 11 | 9 sandcastle + 10 surf | 4 | 45 | 21.27 | 28 / 42 / 28 | 2 2 2 |
+| 15 | Beach Day | 15x21 | 123 | 11 | 1 hut + 30 beachball | 7 | 55 | 23.13 | 49 / 35 / 28 | 2 2 3 |
+| 16 | Sunny Farm | 15x20 | 186 | 12 | 96 carrot + 34 chick | 1 | 40 | 25.8 | 28 / 28 / 39 | 2 2 2 |
+| 17 | Sunny Farm | 16x21 | 143 | 14 | 52 pumpkin + 10 hay | 2 | 75 | 36.1 | 76 / 62 / 51 | 1 2 3 |
+| 18 | Sunny Farm | 17x22 | 131 | 18 | 16 fence + 12 barrow | 3 | 95 | 44.27 | 60 / 48 / 49 | 3 3 3 |
+| 19 | Sunny Farm | 17x23 | 138 | 13 | 7 tractor + 32 milk | 5 | 90 | 35.23 | 87 / 77 / 72 | 1 2 2 |
+| 20 | Sunny Farm | 18x24 | 181 | 15 | 1 barn + 4 tractor + 38 pumpkin | 9 | 50 | 33.77 | 30 / 34 / 35 | 2 3 3 |
 
 ## Check it
 

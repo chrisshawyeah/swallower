@@ -22,6 +22,9 @@ const sizes = [
   { name: 'phone', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: engine === 'chromium', hasTouch: true },
   { name: 'desktop', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
 ];
+// A step that throws (a page that never starts) still prints the page's own errors, which say why.
+let stopped = null;
+try {
 for (const size of sizes) {
   const ctx = await browser.newContext({ ...size, name: undefined });
   const page = await ctx.newPage();
@@ -38,13 +41,19 @@ for (const size of sizes) {
     await page.waitForFunction(() => globalThis.swallower?.state === 'play', null, { timeout: 30000 });
     // Mid-play: after `play` seconds, or sooner once three quarters of the goal is swallowed, on a
     // level won quicker than that (level 1 takes the sharp player about 5 s).
+    // The game is held still the frame it gets there, so the shot is of play, not of the win after.
+    const hold = () => page.evaluate(() => { globalThis.swallower.game.paused = true; });
     await page.waitForFunction(() => {
       const g = globalThis.swallower.game;
-      return g.goals.reduce((a, q) => a + Math.min(q.got, q.count), 0) >= 0.75 * g.goals.reduce((a, q) => a + q.count, 0);
-    }, null, { timeout: play * 1000, polling: 'raf' }).catch(e => { if (e.name !== 'TimeoutError') throw e; });
+      if (g.goals.reduce((a, q) => a + Math.min(q.got, q.count), 0) < 0.75 * g.goals.reduce((a, q) => a + q.count, 0)) return false;
+      g.paused = true;
+      return true;
+    }, null, { timeout: play * 1000, polling: 'raf' }).catch(e => { if (e.name !== 'TimeoutError') throw e; return hold(); });
     await page.screenshot({ path: `${out}/${size.name}-level${n}-play.png` });
     const s = await page.evaluate(() => ({ state: globalThis.swallower.state, size: globalThis.swallower.game.hole.size, swallowed: globalThis.swallower.game.swallowed }));
     console.log(size.name, 'level', n, JSON.stringify(s));
+    // A level that ended before the shot leaves an end card in the "mid-play" picture.
+    if (s.state !== 'play') errors.push(`${size.name}: level ${n} was ${s.state}, not in play, at its mid-play shot`);
   }
   // The page of every level.
   await page.goto(`${base}?level=3`, { waitUntil: 'load' });
@@ -54,6 +63,9 @@ for (const size of sizes) {
   await page.screenshot({ path: `${out}/${size.name}-levels.png` });
   await ctx.close();
 }
-await browser.close();
-if (local) await local.close();
+} catch (e) { stopped = e; } finally {
+  await browser.close().catch(() => {});
+  if (local) await local.close();
+}
+if (stopped) errors.push(`stopped: ${String(stopped.message).split('\n')[0]}`);
 if (errors.length) { console.log('ERRORS:\n' + [...new Set(errors)].join('\n')); process.exitCode = 1; } else console.log('no script errors');

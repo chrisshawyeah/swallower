@@ -14,6 +14,7 @@ export const FIT = 0.94;        // a thing fits when its r is at most this share
 export const NEED0 = 8;         // worth to swallow to go from size 1 to 2 (eight apples)
 export const NEED_GROW = 1.5;   // each size needs 50% more, a little more than the hole's area grows
 export const MAX_SIZE = 12;
+export const EDGE = Math.SQRT1_2; // the hole's middle stays this many radii in from each edge
 export const ACCEL = 14;        // how fast the hole reaches the speed the finger asks for (per second)
 export const BIG_GULP = 1.35;   // the Big Gulp pickup makes the hole this much wider...
 export const BIG_GULP_TIME = 6; // ...for this many seconds
@@ -86,16 +87,24 @@ export class Game {
 
   // The finger: a direction on the board, its length from 0 (stand still) to 1 (full speed).
   input(x, z) {
+    // Paused or over, the finger moves nothing: a direction kept from then would move the hole the
+    // moment play carries on, before the clock had started.
+    if (this.paused || this.status !== 'play') { this.ix = 0; this.iz = 0; return; }
     const len = Math.hypot(x, z);
     if (len <= 0.05) { x = 0; z = 0; } // too slight to start the clock is too slight to move the hole
     else if (len > 1) { x /= len; z /= len; }
     this.ix = x; this.iz = z;
-    if (len > 0.05 && !this.started && !this.paused && this.status === 'play') this.started = true;
+    if (len > 0.05 && !this.started) this.started = true;
   }
 
   targetR() {
     const h = this.hole;
     return radiusOf(h.size) * (h.gulpT > 0 ? BIG_GULP : 1);
+  }
+
+  // Whether the hole takes a thing of this kind now, a Big Gulp's width counted.
+  canEat(kind) {
+    return KINDS[kind].r <= FIT * this.targetR() + 1e-9;
   }
 
   goalLeft(kind) {
@@ -133,8 +142,11 @@ export class Game {
     h.vz += (this.iz * top - h.vz) * a;
     const ox = h.x, oz = h.z;
     h.x += h.vx * dt; h.z += h.vz * dt;
-    // The hole stays on the board, its whole mouth inside the edge.
-    const mx = Math.max(0, this.w / 2 - h.R), mz = Math.max(0, this.d / 2 - h.R);
+    // The hole stays on the board, its middle no nearer an edge than R/√2: its mouth may hang over
+    // an edge by about 30% of its radius, so at every size it reaches a thing in a corner. The
+    // drawing cuts the mouth off at the board's edge (js/render.js).
+    const edge = h.R * EDGE;
+    const mx = Math.max(0, this.w / 2 - edge), mz = Math.max(0, this.d / 2 - edge);
     h.x = Math.min(mx, Math.max(-mx, h.x));
     h.z = Math.min(mz, Math.max(-mz, h.z));
     this.travel += Math.hypot(h.x - ox, h.z - oz);
@@ -149,6 +161,9 @@ export class Game {
     const R = h.R;
     const pull = 2.2 * Math.sqrt(R / R0);
     for (const it of this.items) {
+      // Once every goal is met in this step the level is won: nothing after it (a prickle ball
+      // spitting out a goal thing) can take the win back.
+      if (this.goals.every(g => g.got >= g.count)) break;
       if (it.state !== 'ground') continue;
       // A thing the hole coughed up is in the air until it lands.
       if (it.popT > 0) { it.popT = Math.max(0, it.popT - dt); continue; }

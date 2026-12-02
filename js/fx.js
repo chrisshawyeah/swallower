@@ -22,7 +22,8 @@ export class Fx {
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.dpr = dpr;
-    this.w = window.innerWidth; this.h = window.innerHeight;
+    // The canvas's own size, as js/render.js reads it, so the two layers agree.
+    this.w = this.canvas.clientWidth || window.innerWidth; this.h = this.canvas.clientHeight || window.innerHeight;
     this.canvas.width = Math.round(this.w * dpr);
     this.canvas.height = Math.round(this.h * dpr);
   }
@@ -77,6 +78,13 @@ export class Fx {
     return this.images.get(src);
   }
 
+  // Where the size tag (tw pixels wide, 26 high) is drawn: under the hole, but kept on the screen,
+  // as the hole can sit at the board's front edge or a side, with its own spot near or off the edge.
+  tagAt(x, y, tw) {
+    const m = 6;
+    return [Math.max(tw / 2 + m, Math.min(this.w - tw / 2 - m, x)), Math.max(13 + m, Math.min(this.h - 13 - m, y))];
+  }
+
   draw(dt) {
     const g = this.g, d = this.dpr;
     g.setTransform(d, 0, 0, d, 0, 0);
@@ -97,10 +105,11 @@ export class Fx {
       const { x, y, text, hot } = this.tag;
       g.font = font(15);
       const tw = g.measureText(text).width + 22;
+      const [tx, ty] = this.tagAt(x, y, tw);
       g.fillStyle = hot ? '#ffd23f' : 'rgba(42,26,61,0.82)';
-      roundRect(g, x - tw / 2, y - 13, tw, 26, 13); g.fill();
+      roundRect(g, tx - tw / 2, ty - 13, tw, 26, 13); g.fill();
       g.fillStyle = hot ? '#2a1a3d' : '#ffffff';
-      g.fillText(text, x, y + 1);
+      g.fillText(text, tx, ty + 1);
     }
     // Rings.
     for (const r of this.rings) {

@@ -6,6 +6,8 @@
 //   4. it must reload by itself and come back as "bbb2222", on the same level.
 // Then the same again while a level is being played and touched after coming back: it must wait
 // for the level's end (the lose card here) and load the new build only then.
+// The server caches as GitHub Pages does (max-age=600) and stamps the build into js/main.js too, so
+// the check fails if a file of the new version could come from the browser's cache.
 //   node tools/reopen-check.mjs
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -28,7 +30,8 @@ const server = createServer(async (req, res) => {
   try {
     let body = await readFile(join(ROOT, path));
     if (path === 'index.html') body = Buffer.from(String(body).replace('<meta name="build" content="dev">', `<meta name="build" content="${build}">`));
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    if (path === 'js/main.js') body = Buffer.from(`${body}\nglobalThis.__jsBuild = '${build}';\n`);
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'cache-control': 'max-age=600' });
     res.end(body);
   } catch { res.writeHead(404); res.end(); }
 });
@@ -46,6 +49,7 @@ await page.addInitScript(() => {
   globalThis.__hide = h => { hidden = h; document.dispatchEvent(new Event('visibilitychange')); };
 });
 const meta = () => page.evaluate(() => document.querySelector('meta[name="build"]').content);
+const jsBuild = () => page.evaluate(() => globalThis.__jsBuild);
 const state = () => page.evaluate(() => globalThis.swallower?.state);
 const fail = msg => { console.log('FAIL:', msg); process.exitCode = 1; };
 
@@ -62,7 +66,12 @@ try {
   const lv = await page.evaluate(() => globalThis.swallower.level + 1);
   console.log('reopened: now', await meta(), 'level', lv);
   if (lv !== 4) fail(`came back on level ${lv}, not 4`);
-} catch { fail(`did not reload: still ${await meta()}, state ${await state()}`); }
+  if (await jsBuild() !== 'bbb2222') fail(`the page is bbb2222 but its js/main.js is ${await jsBuild()} (from the cache)`);
+} catch {
+  // The rest would read a failure here as its own: stop.
+  fail(`did not reload: still ${await meta()}, state ${await state()}`);
+  await browser.close(); server.close(); process.exit(1);
+}
 
 // The second case: playing, touched after coming back: no reload until the level ends.
 await page.mouse.move(195, 600); await page.mouse.down(); await page.mouse.move(195, 560, { steps: 5 });
@@ -76,9 +85,13 @@ await page.waitForTimeout(300);
 // Coming back, the level waits paused for a touch; the touch means the player is playing.
 await page.mouse.up(); await page.mouse.move(195, 600); await page.mouse.down(); await page.mouse.move(195, 640, { steps: 5 });
 held = null; answer();
-await page.waitForTimeout(3000);
-if (await meta() !== 'bbb2222') fail(`reloaded mid-level to ${await meta()}`);
-else console.log('mid-level after a touch: still', await meta(), 'state', await state());
+// Not a fixed wait: once the page holds the new version, ready to load, it must still not load it.
+try {
+  await page.waitForFunction(() => globalThis.swallower?.waiting === 'ccc3333' || document.querySelector('meta[name="build"]')?.content !== 'bbb2222', null, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  if (await meta() !== 'bbb2222') fail(`reloaded mid-level to ${await meta()}`);
+  else console.log('mid-level after a touch: still', await meta(), 'with', await page.evaluate(() => globalThis.swallower.waiting), 'waiting, state', await state());
+} catch { fail(`the page never fetched ccc3333 mid-level: state ${await state()}`); }
 await page.mouse.up();
 // Run the clock out: the lose card is a level boundary, and the new version loads there.
 await page.evaluate(() => { globalThis.swallower.game.timeLeft = 0.05; });
@@ -87,6 +100,7 @@ try {
   const lv = await page.evaluate(() => globalThis.swallower.level + 1);
   console.log('after the level ended: now', await meta(), 'level', lv);
   if (lv !== 4) fail(`came back on level ${lv}, not 4`);
+  if (await jsBuild() !== 'ccc3333') fail(`the page is ccc3333 but its js/main.js is ${await jsBuild()} (from the cache)`);
 } catch { fail(`did not load the new version after the level ended: ${await meta()}, state ${await state()}`); }
 await browser.close();
 server.close();

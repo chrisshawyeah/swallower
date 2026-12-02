@@ -21,17 +21,39 @@ function toonRamp() {
   return t;
 }
 
-// Ground and shadows are not drawn over the hole's mouth: their shader drops what lies inside it.
-function cutHole(material, hole) {
+// Ground and shadows are not drawn over the hole's mouth: their shader drops what lies inside it,
+// and on the board only (`board`: its half width and half depth), as the hole is cut off there.
+function cutHole(material, hole, board) {
   material.onBeforeCompile = shader => {
     shader.uniforms.uHole = hole;
+    shader.uniforms.uBoard = board;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwp = instanceMatrix * wp;\n#endif\nvWPos = (modelMatrix * wp).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform vec3 uHole;')
-      .replace('void main() {', 'void main() {\nif (length(vWPos.xz - uHole.xy) < uHole.z) discard;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform vec3 uHole;\nuniform vec2 uBoard;')
+      .replace('void main() {', 'void main() {\nif (length(vWPos.xz - uHole.xy) < uHole.z && abs(vWPos.x) < uBoard.x && abs(vWPos.z) < uBoard.y) discard;');
   };
+  return material;
+}
+
+// A big hole's mouth may hang over the board's edge (js/logic.js EDGE). Its shaft and floor are
+// pressed flat against the edge, so the edge closes the hole like a wall (CLAMP_VS); its rim and
+// growth ring stop at the edge (clipToBoard), so nothing of the hole floats off the board.
+const CLAMP_VS = 'uniform vec2 uBoard;\nvec4 onBoard(vec3 p) { vec4 w = modelMatrix * vec4(p, 1.0); w.x = clamp(w.x, -uBoard.x, uBoard.x); w.z = clamp(w.z, -uBoard.y, uBoard.y); return projectionMatrix * viewMatrix * w; }\n';
+function clipToBoard(material, board) {
+  const prev = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    prev.call(material, shader, renderer);
+    shader.uniforms.uBoard = board;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBPos;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvBPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBPos;\nuniform vec2 uBoard;')
+      .replace('void main() {', 'void main() {\nif (abs(vBPos.x) > uBoard.x || abs(vBPos.z) > uBoard.y) discard;');
+  };
+  material.customProgramCacheKey = () => `${key}|board`;
   return material;
 }
 
@@ -121,10 +143,14 @@ function paintBoard(lv, world) {
       for (let x = fx + m(0.3); x < fx + fw; x += m(0.9)) g.fillRect(x, fy, m(0.12), fh);
     }
   }
-  // A soft darker band round the edge, so the board reads as a raised slab.
-  const grd = g.createLinearGradient(0, 0, 0, m(0.25));
-  grd.addColorStop(0, 'rgba(0,0,0,0.12)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = grd; g.fillRect(0, 0, cw, m(0.25));
+  // A soft darker band round the edge, so the board reads as a raised slab: along all four sides.
+  const band = m(0.25);
+  for (const [x0, y0, x1, y1, rx, ry, rw, rh] of [[0, 0, 0, band, 0, 0, cw, band], [0, ch, 0, ch - band, 0, ch - band, cw, band],
+    [0, 0, band, 0, 0, 0, band, ch], [cw, 0, cw - band, 0, cw - band, 0, band, ch]]) {
+    const grd = g.createLinearGradient(x0, y0, x1, y1);
+    grd.addColorStop(0, 'rgba(0,0,0,0.12)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(rx, ry, rw, rh);
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -160,6 +186,7 @@ export class Render {
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.holeU = { value: new THREE.Vector3(0, 0, 0) }; // x, z, radius
     this.shaftU = { value: new THREE.Vector3(0, 0, 0) }; // the same at the shaft's full radius, for the floor below
+    this.boardU = { value: new THREE.Vector2(0, 0) }; // the board's half width and half depth
     this.shadowTex = shadowTexture();
     this.level = null;
     this.camDist = 12;
@@ -184,11 +211,12 @@ export class Render {
     const lv = game.lv, world = WORLDS[lv.world];
     this.world = world;
     this.lv = lv;
+    this.boardU.value.set(lv.w / 2, lv.d / 2);
     const L = this.level = new THREE.Group();
     this.scene.add(L);
     this.scene.background = new THREE.Color(world.sky);
     // The board: a painted top with the hole cut out, on a slab whose sides show.
-    const topMat = cutHole(new THREE.MeshBasicMaterial({ map: paintBoard(lv, world) }), this.holeU);
+    const topMat = cutHole(new THREE.MeshBasicMaterial({ map: paintBoard(lv, world) }), this.holeU, this.boardU);
     const top = new THREE.Mesh(new THREE.PlaneGeometry(lv.w, lv.d), topMat);
     top.rotation.x = -Math.PI / 2;
     L.add(top);
@@ -202,10 +230,10 @@ export class Render {
     L.add(lip);
     // A pale floor far below, so the board floats like a toy on a table. A big hole's shaft goes
     // deeper than the floor, so the floor too is cut where the shaft is.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), cutHole(new THREE.MeshBasicMaterial({ color: new THREE.Color(world.sky).lerp(new THREE.Color('#ffffff'), 0.35) }), this.shaftU));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), cutHole(new THREE.MeshBasicMaterial({ color: new THREE.Color(world.sky).lerp(new THREE.Color('#ffffff'), 0.35) }), this.shaftU, this.boardU));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -4;
     L.add(floor);
-    const under = new THREE.Mesh(new THREE.PlaneGeometry(lv.w + 2, lv.d + 2), cutHole(new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.8 }), this.shaftU));
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(lv.w + 2, lv.d + 2), cutHole(new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.8 }), this.shaftU, this.boardU));
     under.rotation.x = -Math.PI / 2; under.position.y = -3.98;
     L.add(under);
 
@@ -214,8 +242,8 @@ export class Render {
     const H = this.hole = new THREE.Group();
     const wallMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
-      uniforms: { uTop: { value: new THREE.Color('#5a2f8f') }, uBottom: { value: new THREE.Color('#0b0614') } },
-      vertexShader: 'varying float vY; void main(){ vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      uniforms: { uTop: { value: new THREE.Color('#5a2f8f') }, uBottom: { value: new THREE.Color('#0b0614') }, uBoard: this.boardU },
+      vertexShader: `${CLAMP_VS}varying float vY; void main(){ vY = position.y; gl_Position = onBoard(position); }`,
       fragmentShader: `uniform vec3 uTop; uniform vec3 uBottom; varying float vY;
         void main(){ float t = clamp(-vY / ${(DEPTH * 0.55).toFixed(2)}, 0.0, 1.0); gl_FragColor = vec4(mix(uTop, uBottom, pow(t, 0.55)), 1.0);
         #include <colorspace_fragment>
@@ -224,22 +252,28 @@ export class Render {
     const wallGeo = new THREE.CylinderGeometry(1, 1, DEPTH, 56, 1, true);
     wallGeo.translate(0, -DEPTH / 2, 0);
     H.add(new THREE.Mesh(wallGeo, wallMat));
-    const floorDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: '#07030d' }));
+    const floorDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color('#07030d') }, uBoard: this.boardU },
+      vertexShader: `${CLAMP_VS}void main(){ gl_Position = onBoard(position); }`,
+      fragmentShader: `uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 1.0);
+        #include <colorspace_fragment>
+        }`,
+    }));
     floorDisc.rotation.x = -Math.PI / 2; floorDisc.position.y = -DEPTH;
     H.add(floorDisc);
     const rimGeo = new THREE.TorusGeometry(1.0, 0.085, 14, 96);
     rimGeo.rotateX(Math.PI / 2);
-    this.rimMat = new THREE.MeshToonMaterial({ color: world.lip, gradientMap: this.ramp });
+    this.rimMat = clipToBoard(new THREE.MeshToonMaterial({ color: world.lip, gradientMap: this.ramp }), this.boardU);
     this.rim = new THREE.Group();
-    this.rim.add(new THREE.Mesh(rimGeo, this.rimMat), new THREE.Mesh(rimGeo, outlineMaterial(0.02)));
+    this.rim.add(new THREE.Mesh(rimGeo, this.rimMat), new THREE.Mesh(rimGeo, clipToBoard(outlineMaterial(0.02), this.boardU)));
     H.add(this.rim);
-    this.meterU = { uProgress: { value: 0 }, uFill: { value: new THREE.Color('#ffffff') }, uEmpty: { value: new THREE.Color('#2a1a3d') }, uFlash: { value: 0 } };
+    this.meterU = { uProgress: { value: 0 }, uFill: { value: new THREE.Color('#ffffff') }, uEmpty: { value: new THREE.Color('#2a1a3d') }, uFlash: { value: 0 }, uBoard: this.boardU };
     const meterMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       uniforms: this.meterU,
-      vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uProgress; uniform vec3 uFill; uniform vec3 uEmpty; uniform float uFlash; varying vec2 vP;
-        void main(){ float f = atan(vP.x, vP.y) / 6.2831853; if (f < 0.0) f += 1.0;
+      vertexShader: 'varying vec2 vP; varying vec3 vB; void main(){ vP = position.xy; vB = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uProgress; uniform vec3 uFill; uniform vec3 uEmpty; uniform float uFlash; uniform vec2 uBoard; varying vec2 vP; varying vec3 vB;
+        void main(){ if (abs(vB.x) > uBoard.x || abs(vB.z) > uBoard.y) discard; float f = atan(vP.x, vP.y) / 6.2831853; if (f < 0.0) f += 1.0;
           bool on = f < uProgress;
           vec3 c = on ? mix(uFill, vec3(1.0, 0.9, 0.3), uFlash) : uEmpty;
           gl_FragColor = vec4(c, on ? 0.95 : 0.22);
@@ -298,7 +332,7 @@ export class Render {
       this.kinds.set(kind, { mesh, out, list, k });
     }
     // Blob shadows under everything, in one mesh.
-    const shMat = cutHole(new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }), this.holeU);
+    const shMat = cutHole(new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }), this.holeU, this.boardU);
     const shGeo = new THREE.PlaneGeometry(1, 1); shGeo.rotateX(-Math.PI / 2);
     this.shadows = new THREE.InstancedMesh(shGeo, shMat, game.items.length);
     this.shadows.frustumCulled = false;
@@ -370,6 +404,9 @@ export class Render {
     const wide = h.gulpT > 0 ? 1.25 : 1;
     for (const e of this.eyes.children) e.scale.set(wide, open * wide, wide);
     this.eyes.position.y = 0.04 * Math.sin(this.time * 3) + this.squash * 0.1;
+    // A far rim at or over the board's edge would leave the eyes in the air: they come in just far
+    // enough to stand on the board (an eye is 0.27 of the hole's radius across its middle).
+    this.eyes.position.z = Math.max(0, -this.lv.d / 2 + 0.3 * h.R - (h.z - h.R)) / h.R;
 
     // Every thing's place, tilt and size.
     let si = 0;

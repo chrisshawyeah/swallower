@@ -28,6 +28,9 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 const rows = [];
+// A step that throws (a page that never starts) still prints the page's own errors, which say why.
+let stopped = null;
+try {
 for (const n of levels) {
   await page.goto(`${base}?level=${n}&autoplay=sharp`, { waitUntil: 'load' });
   await page.waitForFunction(() => globalThis.swallower?.state === 'play', null, { timeout: 30000 });
@@ -58,6 +61,9 @@ for (const n of levels) {
   rows.push({ level: n, ...r });
   console.log(JSON.stringify({ level: n, ...r }));
 }
-await browser.close();
-if (local) await local.close();
+} catch (e) { stopped = e; } finally {
+  await browser.close().catch(() => {});
+  if (local) await local.close();
+}
+if (stopped) errors.push(`stopped: ${String(stopped.message).split('\n')[0]}`);
 if (errors.length) { console.log('ERRORS: ' + errors.join(' | ')); process.exitCode = 1; }
