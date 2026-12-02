@@ -40,14 +40,14 @@ else {
 }
 if (process.argv.includes('--suggest')) {
   // The clock each level should have: the faster of the two players' times over a share of the
-  // clock that grows from 22% at level 1 to 45% at level 20, never under 30 seconds, rounded up to
-  // 5 seconds, and with room for every casual run to finish inside 75% of it. (People cannot see
+  // clock that grows from 28% at level 1 to 55% at level 20, never under 25 seconds, rounded up to
+  // 5 seconds, and with room for every casual run to finish inside 80% of it. (People cannot see
   // the whole board as the players do, so the clocks leave them more room than the players need.)
   for (const r of rows) {
-    const pace = 0.22 + (0.23 * (r.level - 1)) / (LEVELS.length - 1);
+    const pace = 0.28 + (0.27 * (r.level - 1)) / (LEVELS.length - 1);
     const best = Math.min(r.sharpTime, r.casualTime);
-    let clock = Math.max(30, Math.ceil(best / pace / 5) * 5);
-    while (Math.max(...r.casualTimes) / clock > 0.75 || r.casualTime / clock > 0.65) clock += 5;
+    let clock = Math.max(25, Math.ceil(best / pace / 5) * 5);
+    while (Math.max(...r.casualTimes) / clock > 0.8 || r.casualTime / clock > 0.7) clock += 5;
     console.log(`level ${r.level}: sharp ${r.sharpTime}s, casual ${r.casualTime}s -> clock ${clock}s (pace ${pace.toFixed(2)})`);
   }
 }

@@ -1,7 +1,7 @@
 // Swallower's page: the finger, the game loop, the goal list and clock, the cards between levels,
 // the page of every level, saving, sound, and loading a new version when the game is reopened.
 // The rules live in js/logic.js, the drawing in js/render.js and js/fx.js.
-import { LEVELS, KINDS, WORLDS } from './levels.js';
+import { LEVELS, KINDS, WORLDS, buildLevel } from './levels.js';
 import { Game, sizeToFit } from './logic.js';
 import { Sound, Buzz } from './audio.js';
 import { Fx } from './fx.js';
@@ -60,8 +60,15 @@ for (const type of ['pointerdown', 'keydown', 'touchend']) window.addEventListen
 // ---------- the goal list and the clock ----------
 const goalsEl = $('goals');
 function drawGoals() {
-  goalsEl.innerHTML = game.goals.map(g => `<li data-kind="${g.kind}"><img alt="" src="${render.icon(g.kind)}"><b><span>${g.count - g.got}</span></b></li>`).join('');
+  goalsEl.innerHTML = game.goals.map(g => `<li data-kind="${g.kind}"><img alt="" src="${render.icon(g.kind)}"><b><span>${g.count - g.got}</span></b>` +
+    (sizeToFit(g.kind) > 1 ? `<i class="need">size ${sizeToFit(g.kind)}</i>` : '') + '</li>').join('');
+  markReady();
   goalsEl.setAttribute('aria-label', 'Swallow ' + game.goals.map(g => `${g.count} ${g.count === 1 ? KINDS[g.kind].name : KINDS[g.kind].names}`).join(' and '));
+}
+// A goal thing still too big for the hole shows the size that takes it; the badge goes once the
+// hole is that size.
+function markReady() {
+  for (const li of goalsEl.children) li.classList.toggle('ready', game.hole.size >= sizeToFit(li.dataset.kind));
 }
 function bumpGoal(kind) {
   const li = goalsEl.querySelector(`[data-kind="${kind}"]`);
@@ -104,14 +111,35 @@ function start(n) {
   $('intro-title').textContent = `Level ${n + 1}`;
   $('intro-goal').textContent = `Swallow ${goalWords(game.goals)}`;
   $('intro-icons').innerHTML = game.goals.map(g => `<li><img alt="" src="${render.icon(g.kind)}">${g.count}</li>`).join('');
-  const big = game.goals.map(g => sizeToFit(g.kind)).filter(s => s > 1);
-  const hazards = game.items.some(i => i.kind === 'grump');
-  $('intro-hint').textContent = n === 0 ? 'Drag anywhere to move the hole'
-    : big.length ? `Grow to size ${Math.max(...big)} for the biggest one`
-      : hazards ? 'Steer clear of the purple prickle balls' : 'Drag anywhere to move the hole';
+  $('intro-hints').innerHTML = hintsFor(n).slice(0, 3).map(([icon, text]) => `<li>${icon}<span>${text}</span></li>`).join('');
   intro.hidden = false;
   state = 'intro';
   $('sr').textContent = `Level ${n + 1}. Swallow ${goalWords(game.goals)}.`;
+}
+
+// The opening card's tips, each with its picture: how to move (level 1), what to grow into, the
+// prickle balls, and each pickup the first time a level has it.
+const FINGER = '<svg class="hand" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15.5a1.6 1.6 0 0 1 2.4-2.1L9 15V11"/></svg>';
+const PICKUP_TIPS = { gulp: 'A gold star makes the hole bigger for 6 seconds', clock: 'A clock gives you 10 more seconds', magnet: 'A magnet pulls things in for 5 seconds' };
+const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches;
+function hintsFor(n) {
+  const out = [];
+  const img = kind => `<img alt="" src="${render.icon(kind)}">`;
+  if (n === 0) out.push([FINGER, desktop ? 'Arrow keys, or drag anywhere, to move the hole' : 'Drag anywhere to move the hole']);
+  const big = game.goals.filter(g => sizeToFit(g.kind) > 1).sort((a, b) => sizeToFit(b.kind) - sizeToFit(a.kind))[0];
+  if (big) out.push([img(big.kind), `Grow to size ${sizeToFit(big.kind)} to swallow ${big.count === 1 ? 'the ' + KINDS[big.kind].name : 'the ' + KINDS[big.kind].names}`]);
+  if (game.items.some(i => i.kind === 'grump')) out.push([img('grump'), 'Purple prickle balls roll at you and shrink you a size: steer clear']);
+  for (const kind of ['gulp', 'clock', 'magnet']) {
+    const first = LEVELS.findIndex((_, k) => k <= n && buildLevelKinds(k).has(kind));
+    if (first === n) out.push([img(kind), PICKUP_TIPS[kind]]);
+  }
+  if (!out.length) out.push([FINGER, desktop ? 'Arrow keys, or drag anywhere, to move the hole' : 'Drag anywhere to move the hole']);
+  return out;
+}
+const kindsCache = new Map();
+function buildLevelKinds(k) {
+  if (!kindsCache.has(k)) kindsCache.set(k, new Set(buildLevel(k).items.map(i => i.kind)));
+  return kindsCache.get(k);
 }
 
 // ---------- the finger ----------
@@ -128,6 +156,7 @@ gl.addEventListener('pointerdown', e => {
   touch = { id: e.pointerId, ax: e.clientX, ay: e.clientY, x: e.clientX, y: e.clientY };
   try { gl.setPointerCapture(e.pointerId); } catch { /* not every browser */ }
   if (state === 'paused') { state = 'play'; game.paused = false; intro.hidden = true; }
+  if (state === 'intro') intro.hidden = true; // a tap clears the card; the clock starts at the first move
   e.preventDefault();
 });
 gl.addEventListener('pointermove', e => {
@@ -150,6 +179,7 @@ window.addEventListener('keydown', e => {
     if (state === 'paused') { state = 'play'; game.paused = false; intro.hidden = true; }
   }
   if ((e.key === 'Enter' || e.key === ' ') && !$('end').hidden) { e.preventDefault(); $('end-next').click(); }
+  if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && game) { e.preventDefault(); openLevels(); } // the level page is the pause
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); touch = null; });
@@ -205,7 +235,7 @@ function handle(events) {
       sound.gulp(e.combo, big);
       buzz.tick(big ? 0 : 70);
       render.gulp(e.value >= 4);
-      fx.pop(at.x, at.y - 10, `+${e.value}`, e.goal);
+      fx.pop(at.x, at.y - 10, `+${e.value}`, e.goal ? 'gold' : 'plain');
       if (e.value >= 4) { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffffff', c.r * 0.9, c.r * 1.6, 0.35, 5); }
       if (e.goal) bumpGoal(e.kind);
       for (const [n, w] of CHEERS) if (e.combo === n) fx.word(w, '#ffffff', 40);
@@ -213,6 +243,7 @@ function handle(events) {
       render.sizeUp(); sound.sizeUp(); buzz.tick(0);
       { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffd23f', c.r, c.r * 2.4, 0.6, 9); }
       fx.word(`Size ${e.size}!`, '#ffd23f', 46);
+      markReady();
     } else if (e.type === 'goal') {
       sound.goal();
     } else if (e.type === 'tooBig') {
@@ -220,7 +251,9 @@ function handle(events) {
     } else if (e.type === 'ouch') {
       sound.ouch(); buzz.tick(0);
       fx.word('Ouch!', '#c58cff', 48);
-      if (at) fx.pop(at.x, at.y, 'Size down', false);
+      if (e.shrank) { const c = holeOnScreen(); fx.pop(c.x, c.y - c.r * 0.9, 'Size down', 'bad'); }
+      for (const kind of e.kinds) bumpGoal(kind);
+      markReady();
     } else if (e.type === 'pickup') {
       sound.pickup(); buzz.tick(0);
       fx.word(PICKUP_WORDS[e.kind], '#ffd23f', 42);
@@ -246,6 +279,17 @@ function overlay(dt) {
     const hot = Date.now() - tagHot < 1500;
     fx.tag = { x: p.x, y: p.y + 16, text: hot ? tagText : `Size ${h.size}`, hot };
     fx.arrows = [];
+    fx.badges = [];
+    // Badges over goal things still too big for the hole.
+    for (const g of game.goals) {
+      const need = sizeToFit(g.kind);
+      if (g.got >= g.count || need <= h.size) continue;
+      for (const it of game.items) {
+        if (it.kind !== g.kind || it.state !== 'ground') continue;
+        const q = render.project(it.x, KINDS[it.kind].h + 0.25, it.z);
+        if (q.x > 0 && q.x < fx.w && q.y > 120 && q.y < fx.h) fx.badges.push({ x: q.x, y: q.y, text: `Size ${need}` });
+      }
+    }
     const top = 130, edge = 28;
     for (const g of game.goals) {
       if (g.got >= g.count) continue;
@@ -267,7 +311,7 @@ function overlay(dt) {
       const t = Math.min(Math.abs(tx), Math.abs(ty));
       fx.arrows.push({ x: c.x + Math.cos(ang) * t, y: c.y + Math.sin(ang) * t, angle: ang });
     }
-  } else { fx.tag = null; fx.arrows = []; }
+  } else { fx.tag = null; fx.arrows = []; fx.badges = []; }
   fx.finger = touch && state === 'play' && !driver ? { ax: touch.ax, ay: touch.ay, x: touch.x, y: touch.y, reach: REACH } : null;
   fx.draw(dt);
 }
@@ -290,6 +334,8 @@ function lost() {
   fx.word('Out of time!', '#ff8f9a', 44);
   endTimer = setTimeout(() => showEnd(false, 0), 900);
 }
+// How much of the goal list was swallowed, 0 to 1.
+const closeness = () => game.goals.reduce((a, g) => a + Math.min(g.got, g.count), 0) / game.goals.reduce((a, g) => a + g.count, 0);
 function showEnd(win, stars) {
   const last = current === LEVELS.length - 1;
   $('end-title').textContent = win ? (last ? 'All 20 levels swallowed!' : `Level ${current + 1} done!`) : 'Out of time!';
@@ -299,7 +345,7 @@ function showEnd(win, stars) {
   const spare = Math.ceil(game.timeLeft);
   $('end-sub').textContent = win
     ? (last ? `${bestStars.reduce((a, b) => a + b, 0)} of ${LEVELS.length * 3} stars. ${spare} seconds to spare.` : `${spare} second${spare === 1 ? '' : 's'} to spare`)
-    : 'So close! Still to swallow:';
+    : (closeness() >= 0.8 ? 'So close! Still to swallow:' : 'Still to swallow:');
   $('end-missing').innerHTML = win ? '' : game.missing().map(m => `<li><img alt="" src="${render.icon(m.kind)}">${m.left}</li>`).join('');
   $('end-again').textContent = win ? 'Play again' : 'Levels';
   $('end-next').textContent = win ? (last ? 'Play level 1' : 'Next level') : 'Try again';
@@ -370,7 +416,7 @@ document.addEventListener('visibilitychange', () => {
       $('intro-title').textContent = 'Paused';
       $('intro-goal').textContent = `Swallow ${goalWords(game.missing().map(m => ({ kind: m.kind, count: m.left })))}`;
       $('intro-icons').innerHTML = '';
-      $('intro-hint').textContent = 'Drag to carry on';
+      $('intro-hints').innerHTML = `<li>${FINGER}<span>${desktop ? 'Press an arrow key or drag' : 'Drag'} to carry on</span></li>`;
       intro.hidden = false;
     }
   } else {

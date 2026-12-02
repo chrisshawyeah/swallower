@@ -22,13 +22,16 @@ export class Driver {
     this.plan = 0; this.target = null; this.wander = 0;
     this.skip = new Map(); // things given up on for now: id -> until when
     this.tries = new Map(); // how often each thing was given up on
+    this.since = 0;         // when the current target was chosen
   }
 
   // The finger for the next dt seconds: [x, z], each -1 to 1.
   steer(dt) {
     const g = this.g, S = this.S, h = g.hole;
     if (this.plan <= 0) {
+      const was = this.target;
       this.target = choose(g, this.skip);
+      if (this.target !== was) this.since = g.t;
       this.wander = S.wander ? (this.rand() * 2 - 1) * S.wander : 0;
       this.plan = S.replan;
     }
@@ -41,7 +44,7 @@ export class Driver {
     // Of 16 headings, the one closest to the target's whose next half second does not run the
     // hole over a prickle ball.
     // A target given up on twice is worth a prickle ball: it goes straight for it.
-    const brave = target && (this.tries.get(target.id) || 0) >= 2;
+    const brave = target && ((this.tries.get(target.id) || 0) >= 2 || g.t - this.since > 6);
     const near = brave ? [] : g.items.filter(it => it.kind === 'grump' && it.state === 'ground' && Math.hypot(it.x - h.x, it.z - h.z) < h.R + 2.5);
     if (near.length) {
       const sp = Math.max(1, Math.hypot(h.vx, h.vz), 2.4);
@@ -51,9 +54,12 @@ export class Driver {
         const cx = Math.cos(a), cz = Math.sin(a);
         let s = cx * dx + cz * dz;
         for (const q of near) {
+          // A ball near the hole rolls toward it: expect it a little closer each moment.
+          const qx = h.x - q.x, qz = h.z - q.z, ql = Math.hypot(qx, qz) || 1;
           for (const t of [0.12, 0.3, 0.5]) {
-            const d = Math.hypot(h.x + cx * sp * t - q.x, h.z + cz * sp * t - q.z);
-            if (d < h.R + 0.25) s -= (0.6 - t) * 6;
+            const px = q.x + (qx / ql) * 0.5 * t, pz = q.z + (qz / ql) * 0.5 * t;
+            const d = Math.hypot(h.x + cx * sp * t - px, h.z + cz * sp * t - pz);
+            if (d < h.R + 0.35) s -= (0.6 - t) * 6;
           }
         }
         if (s > bs) { bs = s; bx = cx; bz = cz; }

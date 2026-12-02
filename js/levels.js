@@ -201,7 +201,7 @@ class Board {
 export const LEVELS = [
   // ---------- Picnic Park ----------
   {
-    world: 'park', w: 7, d: 11, time: 30, goals: [['apple', 24]],
+    world: 'park', w: 7, d: 11, time: 25, goals: [['apple', 24]],
     layout(b) {
       b.grid('apple', 0, 1.4, 4, 3, 0.5);
       b.ring('apple', 0, -2.6, 1.2, 12);
@@ -212,7 +212,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'park', w: 8, d: 12, time: 60, goals: [['cupcake', 34], ['juice', 10]],
+    world: 'park', w: 8, d: 12, time: 50, goals: [['cupcake', 34], ['juice', 10]],
     layout(b) {
       b.spiral('cupcake', 0, -2.2, 0.3, 2.2, 2, 22);
       b.grid('cupcake', -2.3, 2.6, 3, 3, 0.5);
@@ -225,7 +225,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'park', w: 9, d: 13, time: 50, goals: [['donut', 30], ['bench', 3]],
+    world: 'park', w: 9, d: 13, time: 45, goals: [['donut', 30], ['bench', 3]],
     layout(b) {
       b.heart('donut', 0, -2.4, 2.2, 20);
       b.grid('apple', 0, -2.15, 3, 2, 0.5);
@@ -240,7 +240,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'park', w: 10, d: 14, time: 55, goals: [['sandwich', 30], ['tree', 5]],
+    world: 'park', w: 10, d: 14, time: 45, goals: [['sandwich', 30], ['tree', 5]],
     layout(b) {
       b.one('tree', -3.8, -5.8); b.one('tree', 3.8, -5.8); b.one('tree', -3.8, 0.6); b.one('tree', 3.8, 0.6); b.one('tree', 0, -3.4);
       b.ring('sandwich', 0, -3.4, 1.7, 12);
@@ -257,7 +257,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'park', w: 11, d: 15, time: 60, goals: [['apple', 40], ['cart', 1]],
+    world: 'park', w: 11, d: 15, time: 50, goals: [['apple', 40], ['cart', 1]],
     layout(b) {
       b.one('cart', 0, -4.8, 0.3);
       b.ring('donut', 0, -4.8, 2.2, 14);
@@ -277,7 +277,7 @@ export const LEVELS = [
   },
   // ---------- Toy Room ----------
   {
-    world: 'toys', w: 10, d: 14, time: 50, goals: [['block', 64], ['duck', 14]],
+    world: 'toys', w: 10, d: 14, time: 45, goals: [['block', 64], ['duck', 14]],
     layout(b) {
       b.grid('block', -2.4, -3.6, 5, 5, 0.5);
       b.grid('block', 2.4, -3.6, 5, 5, 0.5);
@@ -293,7 +293,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 11, d: 15, time: 65, goals: [['crayon', 48], ['car', 10]],
+    world: 'toys', w: 11, d: 15, time: 50, goals: [['crayon', 48], ['car', 10]],
     layout(b) {
       b.spiral('crayon', -2.4, -3.6, 0.3, 2.0, 1.6, 16);
       b.spiral('crayon', 2.4, 2.0, 0.3, 2.0, 1.6, 16);
@@ -310,7 +310,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 12, d: 16, time: 50, goals: [['drum', 10], ['robot', 6]],
+    world: 'toys', w: 12, d: 16, time: 40, goals: [['drum', 10], ['robot', 6]],
     layout(b) {
       b.line('drum', -4, -6.8, 4, -6.8, 5);
       b.one('robot', -4.2, -2); b.one('robot', 4.2, -2); b.one('robot', -4.2, -4.6); b.one('robot', 4.2, -4.6); b.one('robot', 0, -4.0); b.one('robot', 0, 4.2);
@@ -329,7 +329,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 12, d: 17, time: 45, goals: [['stacker', 18], ['toybox', 5]],
+    world: 'toys', w: 12, d: 17, time: 50, goals: [['stacker', 18], ['toybox', 5]],
     layout(b) {
       b.one('toybox', -4.2, -6.0, 0); b.one('toybox', 4.2, -6.0, 0); b.one('toybox', 0, -1.8, 0); b.one('toybox', -4.2, 2.6, 0.4); b.one('toybox', 4.2, 2.6, -0.4);
       b.ring('stacker', 0, -1.8, 1.8, 8);
@@ -365,13 +365,15 @@ export const LEVELS = [
       b.scatter('car', 10);
       b.scatter('stacker', 8);
       b.scatter('drum', 6);
-      b.scatter('toybox', 2);
+      b.scatter('toybox', 4);
+      b.scatter('car', 6);
+      b.scatter('robot', 2);
       b.one('gulp', -5.6, -7.6); b.one('gulp', 5.6, -7.6); b.one('clock', 0, -0.4);
     },
   },
   // ---------- Beach Day ----------
   {
-    world: 'beach', w: 13, d: 18, time: 75, goals: [['shell', 60], ['bucket', 18]],
+    world: 'beach', w: 13, d: 18, time: 70, goals: [['shell', 60], ['bucket', 18]],
     layout(b) {
       b.wave('shell', -6.8, 0.4, 18, -5.8, 5.8);
       b.wave('shell', -4.4, 0.4, 18, -5.8, 5.8);
@@ -388,7 +390,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 14, d: 19, time: 70, goals: [['starfish', 44], ['beachball', 20]],
+    world: 'beach', w: 14, d: 19, time: 60, goals: [['starfish', 44], ['beachball', 20]],
     layout(b) {
       b.heart('starfish', -3.0, -4.8, 2.2, 18);
       b.heart('starfish', 3.0, -4.8, 2.2, 18);
@@ -407,7 +409,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 15, d: 19, time: 80, goals: [['umbrella', 8], ['chair', 12]],
+    world: 'beach', w: 15, d: 19, time: 110, goals: [['umbrella', 8], ['chair', 12]],
     layout(b) {
       b.one('umbrella', -5, -6.8); b.one('umbrella', 5, -6.8); b.one('umbrella', -5, -1); b.one('umbrella', 5, -1); b.one('umbrella', 0, -4); b.one('umbrella', 0, 3.4); b.one('umbrella', -5, 4.8); b.one('umbrella', 5, 4.8);
       b.line('chair', -2.6, -7.8, 2.6, -7.8, 3);
@@ -425,7 +427,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 15, d: 20, time: 55, goals: [['sandcastle', 9], ['surf', 10]],
+    world: 'beach', w: 15, d: 20, time: 60, goals: [['sandcastle', 9], ['surf', 10]],
     layout(b) {
       b.ring('sandcastle', 0, -3.6, 3.8, 6, 0.5);
       b.ring('grump', 0, -3.6, 2.0, 5);
@@ -446,7 +448,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 15, d: 21, time: 70, goals: [['hut', 1], ['beachball', 30]],
+    world: 'beach', w: 15, d: 21, time: 55, goals: [['hut', 1], ['beachball', 30]],
     layout(b) {
       b.one('hut', 0, -7.2, 0);
       b.one('grump', -4.2, -7.2); b.one('grump', 4.2, -7.2);
@@ -466,7 +468,7 @@ export const LEVELS = [
   },
   // ---------- Sunny Farm ----------
   {
-    world: 'farm', w: 15, d: 20, time: 65, goals: [['carrot', 96], ['chick', 34]],
+    world: 'farm', w: 15, d: 20, time: 55, goals: [['carrot', 96], ['chick', 34]],
     layout(b) {
       for (let k = 0; k < 4; k++) b.line('carrot', -6.0 + k * 0.9, -9.0, -6.0 + k * 0.9, -1.6, 14);
       for (let k = 0; k < 4; k++) b.line('carrot', 3.3 + k * 0.9, -9.0, 3.3 + k * 0.9, -1.6, 14);
@@ -483,7 +485,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 16, d: 21, time: 95, goals: [['pumpkin', 52], ['hay', 10]],
+    world: 'farm', w: 16, d: 21, time: 110, goals: [['pumpkin', 52], ['hay', 10]],
     layout(b) {
       b.grid('pumpkin', -4.2, -6.6, 4, 4, 0.72);
       b.grid('pumpkin', 4.2, -6.6, 4, 4, 0.72);
@@ -504,7 +506,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 17, d: 22, time: 70, goals: [['fence', 16], ['barrow', 12]],
+    world: 'farm', w: 17, d: 22, time: 120, goals: [['fence', 16], ['barrow', 12]],
     layout(b) {
       b.line('fence', -6.4, -9.4, 6.4, -9.4, 6);
       b.line('fence', -6.4, 3.0, 6.4, 3.0, 6);
@@ -546,7 +548,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 18, d: 24, time: 55, goals: [['barn', 1], ['tractor', 4], ['pumpkin', 38]],
+    world: 'farm', w: 18, d: 24, time: 65, goals: [['barn', 1], ['tractor', 4], ['pumpkin', 38]],
     layout(b) {
       b.one('barn', 0, -8.6, 0);
       b.one('grump', -5.0, -6.4); b.one('grump', 5.0, -6.4);
