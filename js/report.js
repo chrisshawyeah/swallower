@@ -18,7 +18,10 @@ const SLOW_MS = 50;   // a frame every 50 ms is 20 a second
 const SLOW_FOR = 6;   // seconds in a row
 
 const build = (() => { try { return document.querySelector('meta[name="build"]')?.content || 'dev'; } catch { return 'dev'; } })();
-const live = build !== 'dev' || globalThis.__reportDev === true; // the checks turn it on for a dev copy
+// Nothing from a browser driven by a script (our own checks and screenshots): those draw without a
+// graphics card and are always "slow".
+const automated = (() => { try { return navigator.webdriver === true; } catch { return false; } })();
+const live = (build !== 'dev' && !automated) || globalThis.__reportDev === true; // the checks turn it on for a dev copy
 let sent = 0;
 const seen = new Set();
 const started = Date.now();
