@@ -52,7 +52,7 @@ export const KINDS = {
   barn: { r: 1.9, h: 3.1, name: 'barn', names: 'barns', star: true },
   // On every board: a prickle ball shrinks the hole a size; the three pickups help.
   grump: { r: 0.24, h: 0.5, zone: 0.72, name: 'prickle ball', names: 'prickle balls', hazard: true },
-  gulp: { r: 0.22, h: 0.5, name: 'Big Gulp', names: 'Big Gulps', pickup: true },
+  gulp: { r: 0.22, h: 0.5, name: 'Gobble Star', names: 'Gobble Stars', pickup: true },
   clock: { r: 0.22, h: 0.5, name: 'clock', names: 'clocks', pickup: true },
   magnet: { r: 0.22, h: 0.5, name: 'magnet', names: 'magnets', pickup: true },
 };

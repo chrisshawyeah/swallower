@@ -439,7 +439,7 @@ test('P or Escape held down opens the pause page once, and does not close it', a
   assert.equal(p.$('levels').open, false, 'a held Escape does not open it again');
 });
 
-test('growing into the size, or a Big Gulp, ends "Size N eats this"', async () => {
+test('growing into the size, or a Gobble Star, ends "Size N eats this"', async () => {
   for (const grow of [{ type: 'size', size: 4 }, { type: 'pickup', kind: 'gulp' }]) {
     const p = await load();
     play(p);
@@ -530,7 +530,7 @@ test('a thing needing another size shows its own "Size N eats this" at once', as
   assert.equal(p.fx.tag.text, 'Size 6 eats this');
 });
 
-test('the "Size N" badge over a goal thing goes while a Big Gulp lets the hole take it, and comes back after', async () => {
+test('the "Size N" badge over a goal thing goes while a Gobble Star lets the hole take it, and comes back after', async () => {
   const p = await load({ stored: { 'swallower.level': 2 } });
   play(p);
   const g = p.sw.game, h = g.hole;
@@ -540,11 +540,11 @@ test('the "Size N" badge over a goal thing goes while a Big Gulp lets the hole t
   assert.ok(p.fx.badges.length > 0, 'a badge while too big');
   h.gulpT = 3;
   p.frame();
-  assert.equal(g.canEat(kind), true, `a Big Gulp at size ${h.size} takes a ${kind}`);
-  assert.equal(p.fx.badges.length, 0, 'no badge while the Big Gulp takes it');
+  assert.equal(g.canEat(kind), true, `a Gobble Star at size ${h.size} takes a ${kind}`);
+  assert.equal(p.fx.badges.length, 0, 'no badge while the Gobble Star takes it');
   h.gulpT = 0;
   p.frame();
-  assert.ok(p.fx.badges.length > 0, 'back when the Big Gulp ends');
+  assert.ok(p.fx.badges.length > 0, 'back when the Gobble Star ends');
 });
 
 test('with storage blocked, a reload for a new version is remembered in the address: a page served old again does not reload in a loop', async () => {

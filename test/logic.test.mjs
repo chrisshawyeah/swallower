@@ -101,10 +101,10 @@ test('a thing the new size takes is not called too big while the mouth eases wid
   assert.ok(!ev.some(e => e.type === 'tooBig'));
 });
 
-test('a thing a Big Gulp takes is not called too big while the mouth eases wider', () => {
+test('a thing a Gobble Star takes is not called too big while the mouth eases wider', () => {
   const g = bare();
   const h = g.hole;
-  h.size = 5; h.R = radiusOf(5); h.gulpT = 6; // just took a Big Gulp: the mouth is still its plain width
+  h.size = 5; h.R = radiusOf(5); h.gulpT = 6; // just took a Gobble Star: the mouth is still its plain width
   put(g, 'cart', h.x, h.z);
   assert.ok(sizeToFit('cart') > h.size && KINDS.cart.r <= FIT * g.targetR());
   const ev = run(g, 1 / 60);
@@ -169,7 +169,7 @@ test('the hole stays on the board: its mouth hangs over an edge by at most 30% o
   assert.ok(g.hole.x + g.hole.R - g.w / 2 <= 0.3 * g.hole.R, 'overhang');
 });
 
-test('at every size, and at the largest with a Big Gulp, the hole swallows a small thing in each corner of every board', () => {
+test('at every size, and at the largest with a Gobble Star, the hole swallows a small thing in each corner of every board', () => {
   const small = Object.keys(KINDS).filter(k => !KINDS[k].hazard && !KINDS[k].pickup).sort((a, b) => KINDS[a].r - KINDS[b].r)[0];
   const cases = [];
   for (let n = 0; n < 20; n++) cases.push([n, MAX_SIZE, false], [n, MAX_SIZE, true]);
@@ -186,7 +186,7 @@ test('at every size, and at the largest with a Big Gulp, the hole swallows a sma
       g.hole.R = g.targetR();
       g.time = g.timeLeft = 1000;
       run(g, 20, sx, sz);
-      assert.notEqual(it.state, 'ground', `level ${n + 1} (${g.w}x${g.d}), size ${size}${gulp ? ' with a Big Gulp' : ''}: the ${small} in the ${sx},${sz} corner is left`);
+      assert.notEqual(it.state, 'ground', `level ${n + 1} (${g.w}x${g.d}), size ${size}${gulp ? ' with a Gobble Star' : ''}: the ${small} in the ${sx},${sz} corner is left`);
     }
   }
 });
@@ -209,7 +209,7 @@ test('the goal met, nothing later in the same step takes the win back', () => {
   assert.ok(!ev.some(e => e.type === 'ouch'));
 });
 
-test('what the hole can eat counts a Big Gulp', () => {
+test('what the hole can eat counts a Gobble Star', () => {
   const g = bare();
   const kind = Object.keys(KINDS).find(k => sizeToFit(k) === 2);
   assert.equal(g.canEat(kind), false);
@@ -336,7 +336,7 @@ test('a pickup left on the board is no food: the hole still starves and grows', 
   assert.ok(ev.some(e => e.type === 'size' && e.starving));
 });
 
-test('pickups: a clock adds time, a Big Gulp widens the hole, a magnet pulls things in', () => {
+test('pickups: a clock adds time, a Gobble Star widens the hole, a magnet pulls things in', () => {
   const g = bare();
   const h = g.hole;
   g.started = true;

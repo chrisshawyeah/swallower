@@ -16,7 +16,7 @@ export const NEED_GROW = 1.5;   // each size needs 50% more, a little more than 
 export const MAX_SIZE = 12;
 export const EDGE = Math.SQRT1_2; // the hole's middle stays this many radii in from each edge
 export const ACCEL = 14;        // how fast the hole reaches the speed the finger asks for (per second)
-export const BIG_GULP = 1.35;   // the Big Gulp pickup makes the hole this much wider...
+export const BIG_GULP = 1.35;   // the Gobble Star pickup makes the hole this much wider...
 export const BIG_GULP_TIME = 6; // ...for this many seconds
 export const MAGNET_TIME = 5;
 export const CLOCK_ADD = 10;
@@ -102,7 +102,7 @@ export class Game {
     return radiusOf(h.size) * (h.gulpT > 0 ? BIG_GULP : 1);
   }
 
-  // Whether the hole takes a thing of this kind now, a Big Gulp's width counted.
+  // Whether the hole takes a thing of this kind now, a Gobble Star's width counted.
   canEat(kind) {
     return KINDS[kind].r <= FIT * this.targetR() + 1e-9;
   }
@@ -150,7 +150,7 @@ export class Game {
     h.x = Math.min(mx, Math.max(-mx, h.x));
     h.z = Math.min(mz, Math.max(-mz, h.z));
     this.travel += Math.hypot(h.x - ox, h.z - oz);
-    // The mouth eases to its size (a size up, a Big Gulp) rather than jumping.
+    // The mouth eases to its size (a size up, a Gobble Star) rather than jumping.
     h.R += (this.targetR() - h.R) * (1 - Math.exp(-dt * 8));
     h.gulpT = Math.max(0, h.gulpT - dt);
     h.magnetT = Math.max(0, h.magnetT - dt);
