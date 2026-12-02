@@ -40,7 +40,7 @@ try { render = new Render($('gl')); } catch (e) {
 }
 
 let current = 0, game = null, state = 'loading', driver = null;
-let bestStars = String(store.get(KEY.stars) || '').split(',').map(Number).filter(n => n >= 0 && n <= 3);
+let bestStars = String(store.get(KEY.stars) || '').split(',').map(Number).map(n => (Number.isInteger(n) && n >= 0 && n <= 3 ? n : 0));
 while (bestStars.length < LEVELS.length) bestStars.push(0);
 bestStars.length = LEVELS.length;
 let endTimer = 0, lastSecond = -1, tagHot = 0, tagText = '';
@@ -81,11 +81,11 @@ function bumpGoal(kind) {
 const clockEl = $('clock'), clockText = $('clock-text');
 function drawClock() {
   const s = Math.ceil(game.timeLeft);
+  clockEl.classList.toggle('low', state === 'play' && s <= 10); // and off the moment play stops
   if (s === lastSecond) return;
   if (state === 'play' && s <= 10 && s > 0 && lastSecond > s) { sound.tick(s <= 5); }
   lastSecond = s;
   clockText.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  clockEl.classList.toggle('low', state === 'play' && s <= 10);
 }
 
 // ---------- starting a level ----------
@@ -96,6 +96,7 @@ function start(n) {
   n = Math.max(0, Math.min(LEVELS.length - 1, n));
   if (newBuild && reloadAt(n)) return; // a level boundary: a new version loads now
   clearTimeout(endTimer);
+  tagHot = 0;
   current = n;
   store.set(KEY.level, n);
   game = new Game(n);
@@ -175,13 +176,14 @@ gl.addEventListener('lostpointercapture', lift);
 gl.addEventListener('contextmenu', e => e.preventDefault());
 const KEYMAP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
 window.addEventListener('keydown', e => {
-  if (levelsBox.open) { if (e.key === 'p' || e.key === 'P') { e.preventDefault(); closeLevels(); } return; } // P again carries on (Escape closes it by itself)
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's own shortcuts
+  if (levelsBox.open) { if (e.key === 'p' || e.key === 'P') { e.preventDefault(); $('resume').click(); } return; } // P again carries on (Escape closes it by itself)
   if (KEYMAP[e.code]) {
     keys.add(e.code); e.preventDefault();
     touchedAt = Date.now();
     if (state === 'paused') { state = 'play'; game.paused = false; intro.hidden = true; }
   }
-  if ((e.key === 'Enter' || e.key === ' ') && !$('end').hidden) { e.preventDefault(); $('end-next').click(); }
+  if ((e.key === 'Enter' || e.key === ' ') && !$('end').hidden && !e.target.closest?.('button, a')) { e.preventDefault(); $('end-next').click(); } // a focused button takes its own key
   if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && game) { e.preventDefault(); openLevels(); } // the level page is the pause
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
@@ -216,7 +218,7 @@ function frame(now) {
 function work(now) {
   // A late frame (a busy phone, a slow browser) catches the rules up to the clock, up to a tenth of
   // a second at a time, rather than letting the game slow down.
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); // the first frame's time can be before `last`
   last = now;
   if (!game || state === 'loading') return;
   if (driver && (state === 'play' || state === 'intro')) game.input(...driver.steer(dt));
@@ -300,7 +302,7 @@ function overlay(dt) {
       for (const it of game.items) {
         if (it.kind !== g.kind || it.state !== 'ground') continue;
         const q = render.project(it.x, KINDS[it.kind].h + 0.25, it.z);
-        if (q.x > 0 && q.x < fx.w && q.y > goalsEl.getBoundingClientRect().bottom + 24 && q.y < fx.h) fx.badges.push({ x: q.x, y: q.y, text: `Size ${need}` });
+        if (!q.behind && q.x > 0 && q.x < fx.w && q.y > goalsEl.getBoundingClientRect().bottom + 24 && q.y < fx.h) fx.badges.push({ x: q.x, y: q.y, text: `Size ${need}` });
       }
     }
     const top = goalsEl.getBoundingClientRect().bottom + 34, edge = 30;
@@ -314,11 +316,13 @@ function overlay(dt) {
       }
       if (!best) continue;
       const q = render.project(best.x, 0.2, best.z);
-      if (q.x > edge && q.x < fx.w - edge && q.y > top && q.y < fx.h - edge) continue;
+      if (!q.behind && q.x > edge && q.x < fx.w - edge && q.y > top && q.y < fx.h - edge) continue;
       const c = render.project(h.x, 0, h.z);
-      const ang = Math.atan2(q.y - c.y, q.x - c.x);
-      // Where the line from the hole to it leaves the safe box.
+      // A thing behind the camera shows mirrored: the way to it is the other way.
+      const ang = q.behind ? Math.atan2(c.y - q.y, c.x - q.x) : Math.atan2(q.y - c.y, q.x - c.x);
+      // Where the line from the hole (or the nearest point of the safe box to it) to it leaves the safe box.
       const bx0 = edge, bx1 = fx.w - edge, by0 = top, by1 = fx.h - edge;
+      c.x = Math.max(bx0, Math.min(bx1, c.x)); c.y = Math.max(by0, Math.min(by1, c.y));
       const tx = Math.cos(ang) > 0 ? (bx1 - c.x) / Math.cos(ang) : (bx0 - c.x) / Math.cos(ang);
       const ty = Math.sin(ang) > 0 ? (by1 - c.y) / Math.sin(ang) : (by0 - c.y) / Math.sin(ang);
       const t = Math.min(Math.abs(tx), Math.abs(ty));
@@ -336,7 +340,8 @@ function won(stars) {
   touch = null;
   if (stars > bestStars[current]) { bestStars[current] = stars; store.set(KEY.stars, bestStars.join(',')); }
   const slurped = game.finale();
-  sound.win(); buzz.tick(0);
+  if (current === LEVELS.length - 1) sound.allClear(); else sound.win();
+  buzz.tick(0);
   fx.party();
   fx.word(stars === 3 ? 'Perfect!' : 'Swallowed!', '#ffd23f', 52);
   endTimer = setTimeout(() => showEnd(true, stars), 1100 + Math.min(slurped, 20) * 25);
@@ -351,6 +356,8 @@ function lost() {
 // How much of the goal list was swallowed, 0 to 1.
 const closeness = () => game.goals.reduce((a, g) => a + Math.min(g.got, g.count), 0) / game.goals.reduce((a, g) => a + g.count, 0);
 function showEnd(win, stars) {
+  // The level page opened during the flourish: the card waits for it to close (unless a level starts).
+  if (levelsBox.open) { levelsBox.addEventListener('close', () => { if (state === 'won' || state === 'lost') showEnd(win, stars); }, { once: true }); return; }
   const last = current === LEVELS.length - 1;
   $('end-title').textContent = win ? (last ? 'All 20 levels swallowed!' : `Level ${current + 1} done!`) : 'Out of time!';
   const starEls = $('end-stars').children;
@@ -415,7 +422,7 @@ function openLevels() {
   levelsBox.querySelector('.lv.current')?.scrollIntoView({ block: 'center' });
 }
 function closeLevels() { if (levelsBox.open) levelsBox.close(); }
-levelsBox.addEventListener('close', () => { if (game && state !== 'paused') game.paused = false; if (newBuild) loadNewBuildWhenFree(); });
+levelsBox.addEventListener('close', () => { touchedAt = Date.now(); if (game && state !== 'paused') game.paused = false; if (newBuild) loadNewBuildWhenFree(); });
 $('level-btn').addEventListener('click', () => { sound.tap(); openLevels(); });
 $('levels-close').addEventListener('click', () => { sound.tap(); closeLevels(); });
 levelsBox.addEventListener('click', e => {
@@ -424,7 +431,7 @@ levelsBox.addEventListener('click', e => {
   if (b) { sound.tap(); closeLevels(); start(Number(b.dataset.n)); }
 });
 $('restart').addEventListener('click', () => { sound.tap(); closeLevels(); start(current); });
-$('resume').addEventListener('click', () => { sound.tap(); closeLevels(); });
+$('resume').addEventListener('click', () => { sound.tap(); if (state === 'paused') { state = 'play'; intro.hidden = true; } closeLevels(); });
 
 // ---------- away and back ----------
 // Put away mid-level, the clock stops and waits for the next touch.
@@ -473,7 +480,8 @@ async function checkForUpdate() {
     const was = lastReload();
     if (was.build === live && Math.abs(Date.now() - was.at) < RETRY_MS) return; // the cache has not let go yet
     const base = location.pathname.replace(/[^/]*$/, '');
-    const got = await Promise.all(FRESH.map(f => fetch(base + f, { cache: 'reload' }).then(r => r.ok && r.arrayBuffer().then(() => true), () => false)));
+    // A file this version has that the new one does not (404) has nothing to fetch.
+    const got = await Promise.all(FRESH.map(f => fetch(base + f, { cache: 'reload' }).then(r => (r.ok || r.status === 404) && r.arrayBuffer().then(() => true), () => false)));
     if (!got.every(Boolean) || checking !== started) return;
     newBuild = live;
     loadNewBuildWhenFree();
@@ -481,11 +489,11 @@ async function checkForUpdate() {
 }
 const recheck = () => (newBuild ? loadNewBuildWhenFree() : checkForUpdate());
 const free = () => newBuild && !levelsBox.open && (
-  (state === 'intro' && !game.started) || state === 'won' || state === 'lost' || (state === 'paused' && reopenedAt > touchedAt) ||
+  (state === 'intro' && !game.started) || ((state === 'won' || state === 'lost') && !$('end').hidden) || (state === 'paused' && reopenedAt > touchedAt) ||
   (state === 'play' && reopenedAt > touchedAt));
 function loadNewBuildWhenFree() {
   if (!free()) return;
-  reloadAt(state === 'won' && !$('end').hidden ? Math.min(LEVELS.length - 1, current + 1) : current);
+  reloadAt(state === 'won' ? (current + 1) % LEVELS.length : current); // where the card's Next goes
 }
 function reloadAt(n) {
   state = 'gone';
@@ -518,6 +526,7 @@ globalThis.swallower = {
   get game() { return game; },
   get build() { return BUILD; },
   start,
-  frameCost() { const k = Math.min(cost.n, 600); return { frame: Array.from(cost.frame.slice(0, k)), step: Array.from(cost.step.slice(0, k)), draw: Array.from(cost.draw.slice(0, k)) }; },
+  // Oldest first: once the ring has wrapped, the oldest frame is at slot n % 600.
+  frameCost() { const k = Math.min(cost.n, 600), at = cost.n - k, read = a => Array.from({ length: k }, (_, j) => a[(at + j) % 600]); return { frame: read(cost.frame), step: read(cost.step), draw: read(cost.draw) }; },
   get held() { return game ? { level: current + 1, things: game.items.length, size: game.hole.size } : null; },
 };

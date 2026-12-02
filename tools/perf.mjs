@@ -41,7 +41,8 @@ for (const n of levels) {
     const end = last + secs * 1000;
     const tick = now => {
       gaps.push(now - last); last = now;
-      if (now < end) requestAnimationFrame(tick);
+      // A level won (or lost) early ends the measurement: after it come the win card and the next level.
+      if (now < end && globalThis.swallower.state === 'play') requestAnimationFrame(tick);
       else {
         gaps.sort((a, b) => a - b);
         const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;

@@ -1,13 +1,14 @@
 // Every thing in Swallower, made in code from chunky rounded shapes: no model or picture files.
 // Each kind becomes one geometry with its colours in its vertices, standing on the ground at
 // y = 0 and centred on its spot, so a whole board of one kind draws in one call (js/render.js).
-// A kind with `tints` (js/levels.js) has its white parts coloured per thing instead.
+// A kind with `tints` (js/levels.js) has its W parts coloured per thing instead.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 
-const W = '#ffffff'; // a part left white takes the thing's tint
+const W = 'tint'; // a part in W is white, marked to take the thing's tint; '#ffffff' stays white
 
-// Parts are merged into one geometry: positions, normals and a colour for every vertex.
+// Parts are merged into one geometry: positions, normals, a colour for every vertex, and `tint`
+// (1 on W parts, 0 elsewhere) for js/render.js.
 class Shape {
   constructor() { this.parts = []; }
   add(geo, color, at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
@@ -20,13 +21,16 @@ class Shape {
     );
     // Colour by the part's own coordinates before it moves (stripes on a ball, say).
     const pos = g.attributes.position;
-    const col = new Float32Array(pos.count * 3);
+    const col = new Float32Array(pos.count * 3), tint = new Float32Array(pos.count);
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
-      c.set(typeof color === 'function' ? color(pos.getX(i), pos.getY(i), pos.getZ(i)) : color);
+      const v = typeof color === 'function' ? color(pos.getX(i), pos.getY(i), pos.getZ(i)) : color;
+      tint[i] = v === W ? 1 : 0;
+      c.set(v === W ? '#ffffff' : v);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('tint', new THREE.BufferAttribute(tint, 1));
     g.applyMatrix4(m);
     this.parts.push(g);
     return this;
@@ -35,11 +39,11 @@ class Shape {
     let n = 0;
     for (const p of this.parts) n += p.attributes.position.count;
     const out = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal', 'color']) {
-      const arr = new Float32Array(n * 3);
+    for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['tint', 1]]) {
+      const arr = new Float32Array(n * size);
       let o = 0;
       for (const p of this.parts) { arr.set(p.attributes[name].array, o); o += p.attributes[name].array.length; }
-      out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
+      out.setAttribute(name, new THREE.BufferAttribute(arr, size));
     }
     for (const p of this.parts) p.dispose();
     out.computeBoundingSphere();
@@ -364,4 +368,3 @@ export function geometryFor(kind) {
   }
   return cache.get(kind);
 }
-export const hasModel = kind => !!BUILD[kind];

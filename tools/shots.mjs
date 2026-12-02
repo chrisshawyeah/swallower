@@ -9,7 +9,7 @@ import * as pw from './playwright.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : d; };
-const out = args[0] && !args[0].startsWith('--') ? args[0] : 'shots';
+const out = args.find((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--')) || 'shots';
 const levels = opt('--levels', '1,5,10,15,20').split(',').map(Number);
 const engine = opt('--engine', 'chromium');
 const play = Number(opt('--play', '6'));
@@ -36,7 +36,12 @@ for (const size of sizes) {
     // Then the automated player plays for a while.
     await page.goto(`${base}?level=${n}&autoplay=sharp`, { waitUntil: 'load' });
     await page.waitForFunction(() => globalThis.swallower?.state === 'play', null, { timeout: 30000 });
-    await page.waitForTimeout(play * 1000);
+    // Mid-play: after `play` seconds, or sooner once three quarters of the goal is swallowed, on a
+    // level won quicker than that (level 1 takes the sharp player about 5 s).
+    await page.waitForFunction(() => {
+      const g = globalThis.swallower.game;
+      return g.goals.reduce((a, q) => a + Math.min(q.got, q.count), 0) >= 0.75 * g.goals.reduce((a, q) => a + q.count, 0);
+    }, null, { timeout: play * 1000, polling: 'raf' }).catch(e => { if (e.name !== 'TimeoutError') throw e; });
     await page.screenshot({ path: `${out}/${size.name}-level${n}-play.png` });
     const s = await page.evaluate(() => ({ state: globalThis.swallower.state, size: globalThis.swallower.game.hole.size, swallowed: globalThis.swallower.game.swallowed }));
     console.log(size.name, 'level', n, JSON.stringify(s));
