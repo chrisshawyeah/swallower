@@ -62,7 +62,7 @@ to about 80% at level 20, the hardest (`node tools/difficulty.mjs --suggest`).
 | 2 | Picnic Park | 8x12 | 72 | 0 | 34 cupcake + 10 juice | 1 | 30 | 13.37 | 16 / 14 / 15 | 3 3 3 |
 | 3 | Picnic Park | 9x13 | 88 | 0 | 30 donut + 3 bench | 4 | 30 | 12.5 | 16 / 15 / 15 | 3 3 3 |
 | 4 | Picnic Park | 10x14 | 88 | 0 | 30 sandwich + 5 tree | 3 | 35 | 13 | 19 / 20 / 16 | 3 3 3 |
-| 5 | Picnic Park | 11x15 | 104 | 0 | 40 apple + 1 cart | 7 | 40 | 15.43 | 20 / 23 / 19 | 3 3 3 |
+| 5 | Picnic Park | 11x15 | 110 | 0 | 40 apple + 1 cart | 7 | 40 | 15.87 | 20 / 19 / 19 | 3 3 3 |
 | 6 | Toy Room | 10x14 | 113 | 0 | 64 block + 14 duck | 1 | 30 | 14.1 | 17 / 17 / 16 | 3 3 3 |
 | 7 | Toy Room | 11x15 | 105 | 2 | 48 crayon + 10 car | 1 | 40 | 16.83 | 24 / 24 / 22 | 3 3 3 |
 | 8 | Toy Room | 12x16 | 84 | 5 | 10 drum + 6 robot | 2 | 35 | 14.43 | 17 / 18 / 21 | 3 3 3 |
@@ -77,7 +77,7 @@ to about 80% at level 20, the hardest (`node tools/difficulty.mjs --suggest`).
 | 17 | Sunny Farm | 16x21 | 143 | 14 | 52 pumpkin + 10 hay | 2 | 75 | 36.1 | 76 / 62 / 51 | 1 2 3 |
 | 18 | Sunny Farm | 17x22 | 131 | 18 | 16 fence + 12 barrow | 3 | 95 | 44.27 | 60 / 48 / 49 | 3 3 3 |
 | 19 | Sunny Farm | 17x23 | 138 | 13 | 7 tractor + 32 milk | 5 | 90 | 35.23 | 87 / 77 / 72 | 1 2 2 |
-| 20 | Sunny Farm | 18x24 | 181 | 15 | 1 barn + 4 tractor + 38 pumpkin | 9 | 50 | 33.77 | 30 / 34 / 35 | 2 3 3 |
+| 20 | Sunny Farm | 18x24 | 191 | 15 | 1 barn + 4 tractor + 38 pumpkin | 9 | 50 | 24.9 | 36 / 36 / 36 | 3 2 3 |
 
 ## Check it
 

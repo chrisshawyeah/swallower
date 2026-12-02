@@ -270,8 +270,8 @@ export const LEVELS = [
       b.line('apple', -1.6, -1.9, 1.6, -1.9, 7);
       b.one('bench', -2.6, 5.6, 0.2); b.one('bench', 2.6, 5.6, -0.2);
       b.scatter('apple', 16);
-      b.scatter('sandwich', 10);
-      b.scatter('basket', 4);
+      b.scatter('sandwich', 14);
+      b.scatter('basket', 6);
       b.one('gulp', -5.0, 1.4); b.one('gulp', 5.0, -3.6);
     },
   },
@@ -565,9 +565,9 @@ export const LEVELS = [
       b.scatter('pumpkin', 18);
       b.scatter('carrot', 40);
       b.scatter('chick', 24);
-      b.scatter('milk', 14);
+      b.scatter('milk', 22);
       b.scatter('barrow', 4);
-      b.scatter('hay', 6);
+      b.scatter('hay', 8);
       b.scatter('fence', 4);
       b.scatter('tractor', 2);
       b.one('gulp', -8.2, -11.4); b.one('gulp', 8.2, -11.4); b.one('clock', -8.2, 0); b.one('magnet', 8.2, 0); b.one('clock', 0, -1.0);
