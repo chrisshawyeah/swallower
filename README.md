@@ -26,7 +26,7 @@ and levels are Swallower's own.
   seconds while it swallows nothing, and makes it spit up to 8 of its latest things (filler
   first) two to three hole widths away. A hole left with nothing it can swallow while a goal is
   still too big grows by itself ("Starving!"), so no level can be left unwinnable.
-- Pickups on the board: Big Gulp, a gold star (a 35% wider hole for 6 seconds), clock (+10 seconds)
+- Pickups on the board: Gobble Star, a gold star (a 35% wider hole for 6 seconds), clock (+10 seconds)
   and magnet (pulls things in for 5 seconds). The opening card explains each the first time.
 - The hole has two cartoon eyes on its far rim that look where it goes and blink.
 - The level's name opens every level with its stars, the restart button and "More games".

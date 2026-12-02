@@ -394,7 +394,7 @@ export class Render {
     this.meter.visible = h.size < MAX_SIZE;
     this.rimMat.color.set(h.stunT > 0 ? '#9a5cf5' : h.gulpT > 0 ? '#ffd23f' : this.world.lip);
     // The eyes: pupils toward where the hole is heading (or toward the camera when still), a blink
-    // every few seconds, a squint when a prickle ball stings, wide open with a Big Gulp.
+    // every few seconds, a squint when a prickle ball stings, wide open with a Gobble Star.
     const hs = Math.hypot(h.vx, h.vz), look = Math.min(1, hs / 2);
     const lx = hs > 0.05 ? (h.vx / hs) * look : 0, lz = hs > 0.05 ? (h.vz / hs) * look : 0;
     for (const p of this.pupils) p.position.set(lx * 0.11, 0.03 - lz * 0.07, 0.16 + Math.max(0, lz) * 0.04);

@@ -28,7 +28,7 @@ const STEP = 1 / 60;        // the rules advance in steps this long
 const REACH = 42;           // pixels of drag for full speed
 const DEAD = 5;             // pixels of drag that do nothing yet
 const CHEERS = [[6, 'Yum!'], [12, 'Munch!'], [20, 'Gobble!'], [30, 'Feast!'], [45, 'Bottomless!']];
-const PICKUP_WORDS = { gulp: 'Big Gulp!', clock: '+10 seconds!', magnet: 'Magnet!' };
+const PICKUP_WORDS = { gulp: 'Gobble Star!', clock: '+10 seconds!', magnet: 'Magnet!' };
 
 const sound = new Sound();
 const buzz = new Buzz($('haptic'));
@@ -66,7 +66,7 @@ function drawGoals() {
   goalsEl.setAttribute('aria-label', 'Swallow ' + game.goals.map(g => `${g.count} ${g.count === 1 ? KINDS[g.kind].name : KINDS[g.kind].names}`).join(' and '));
 }
 // A goal thing still too big for the hole shows the size that takes it; the badge goes once the
-// hole takes it, at that size or wider with a Big Gulp (and comes back when the Big Gulp ends).
+// hole takes it, at that size or wider with a Gobble Star (and comes back when the Gobble Star ends).
 function markReady() {
   for (const li of goalsEl.children) li.classList.toggle('ready', game.canEat(li.dataset.kind));
 }
@@ -297,7 +297,7 @@ function holeOnScreen() {
 function overlay(dt) {
   const h = game.hole;
   if (state === 'play' || state === 'intro') {
-    markReady(); // a Big Gulp coming and going changes what the hole takes
+    markReady(); // a Gobble Star coming and going changes what the hole takes
     const p = render.project(h.x, 0, h.z + h.R * 1.35);
     const hot = Date.now() - tagHot < 1500;
     fx.tag = { x: p.x, y: p.y + 16, text: hot ? tagText : `Size ${h.size}`, hot };
