@@ -295,10 +295,11 @@ export class Render {
     this.level = null;
   }
 
-  // How far back the camera stands for a hole of radius R at a size: the hole takes about 22% of
-  // the screen's narrow side when small and up to 33% when big (as in the studied games).
+  // How far back the camera stands for a hole of radius R at a size: on a phone the hole takes about
+  // 22% of the screen's width when small and up to 33% when big (as in the studied games). A wide
+  // screen shows more of the board around it.
   wantDist(R, size) {
-    const frac = Math.min(0.33, 0.22 + 0.014 * (size - 1)) * (this.w > this.h ? 0.85 : 1);
+    const frac = Math.min(0.33, 0.22 + 0.014 * (size - 1)) * (this.w > this.h ? 0.6 : 1);
     const vt = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     const m = Math.min(2 * vt * this.camera.aspect, (2 * vt) / Math.sin(PITCH));
     return (2 * R) / (frac * m);

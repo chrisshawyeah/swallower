@@ -178,7 +178,9 @@ function frame(now) {
   cost[costN++ % cost.length] = performance.now() - t0;
 }
 function work(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  // A late frame (a busy phone, a slow browser) catches the rules up to the clock, up to a tenth of
+  // a second at a time, rather than letting the game slow down.
+  const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!game || state === 'loading') return;
   if (driver && (state === 'play' || state === 'intro')) game.input(...driver.steer(dt));
@@ -187,8 +189,8 @@ function work(now) {
   if (state === 'intro' && game.started) { state = 'play'; intro.hidden = true; }
   acc += dt;
   let steps = 0;
-  while (acc >= STEP && steps < 5) { handle(game.step(STEP)); acc -= STEP; steps++; }
-  if (steps === 5) acc = 0;
+  while (acc >= STEP && steps < 8) { handle(game.step(STEP)); acc -= STEP; steps++; }
+  if (steps === 8) acc = 0;
   render.update(dt, game);
   overlay(dt);
   drawClock();
