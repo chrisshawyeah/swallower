@@ -79,7 +79,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .loading[hidden] { display: none; }
 .loading .blob { width: 74px; height: 30px; border-radius: 50%; background: #1b1030; border: 6px solid var(--pink); animation: gulp 0.9s infinite ease-in-out; }
 @keyframes gulp { 50% { transform: scale(1.25, 0.8); } }
-.intro { position: fixed; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); display: grid; justify-items: center; pointer-events: none; }
+/* The level's opening card sits at the top, over the goal list it repeats: the hole starts near the
+   bottom of the screen and must stay in view. */
+.intro { position: fixed; left: 0; right: 0; top: calc(var(--top) + 60px); display: grid; justify-items: center; pointer-events: none; }
 .intro[hidden] { display: none; }
 .intro .card { animation: rise 0.35s cubic-bezier(.2, 1.6, .4, 1); }
 .card {

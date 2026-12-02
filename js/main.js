@@ -206,10 +206,12 @@ function handle(events) {
       buzz.tick(big ? 0 : 70);
       render.gulp(e.value >= 4);
       fx.pop(at.x, at.y - 10, `+${e.value}`, e.goal);
+      if (e.value >= 4) { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffffff', c.r * 0.9, c.r * 1.6, 0.35, 5); }
       if (e.goal) bumpGoal(e.kind);
       for (const [n, w] of CHEERS) if (e.combo === n) fx.word(w, '#ffffff', 40);
     } else if (e.type === 'size') {
       render.sizeUp(); sound.sizeUp(); buzz.tick(0);
+      { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffd23f', c.r, c.r * 2.4, 0.6, 9); }
       fx.word(`Size ${e.size}!`, '#ffd23f', 46);
     } else if (e.type === 'goal') {
       sound.goal();
@@ -228,6 +230,12 @@ function handle(events) {
       lost();
     }
   }
+}
+
+// Where the hole's mouth is on the screen, and its radius there in pixels.
+function holeOnScreen() {
+  const h = game.hole, c = render.project(h.x, 0, h.z), e = render.project(h.x + h.R, 0, h.z);
+  return { x: c.x, y: c.y, r: Math.abs(e.x - c.x) };
 }
 
 // The hole's size tag, arrows to goal things out of sight, and the finger's ring.

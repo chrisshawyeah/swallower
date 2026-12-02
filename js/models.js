@@ -182,15 +182,22 @@ const BUILD = {
     .add(S(0.12, 10, 8), '#ffd23f', [-1.1, 1.14, 0.6])
     .add(S(0.12, 10, 8), '#ffd23f', [-1.1, 1.14, -0.6]),
   // ---------- Beach Day ----------
-  shell: s => s
-    .add(new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), (x, y, z) => (Math.floor((Math.atan2(z, x) + 4) * 2.2) % 2 ? W : '#ffffff'), [0, 0, 0], 0, [1, 0.7, 1])
-    .add(B(0.1, 0.06, 0.08, 0.02), W, [0, 0.03, -0.14]),
+  // A scallop: ribs fanning out from a hinge, in the thing's tint.
+  shell: s => {
+    for (let k = 0; k < 7; k++) {
+      const a = -0.75 + (k / 6) * 1.5;
+      s.add(B(0.07, 0.07, 0.26, 0.03), k % 2 ? W : '#ffffff', [Math.sin(a) * 0.1, 0.04, -Math.cos(a) * 0.1 + 0.06], [0, -a, 0], [1, 1 - Math.abs(a) * 0.3, 1]);
+    }
+    return s.add(B(0.1, 0.06, 0.06, 0.02), W, [0, 0.03, 0.1]);
+  },
+  // Five fat arms round a middle, in the thing's tint, with a dotted top.
   starfish: s => {
     for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      s.add(K(0.08, 0.24, 8), W, [Math.cos(a) * 0.1, 0.045, Math.sin(a) * 0.1], [Math.PI / 2, 0, -a + Math.PI / 2], [1, 1, 0.55]);
+      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+      s.add(S(0.07, 10, 6), W, [Math.cos(a) * 0.11, 0.04, Math.sin(a) * 0.11], [0, -a, 0], [1.9, 0.55, 0.85]);
+      s.add(S(0.018, 6, 4), '#fff1c1', [Math.cos(a) * 0.12, 0.075, Math.sin(a) * 0.12]);
     }
-    return s.add(S(0.08, 10, 6), W, [0, 0.04, 0], 0, [1, 0.5, 1]);
+    return s.add(S(0.08, 12, 8), W, [0, 0.045, 0], 0, [1, 0.6, 1]);
   },
   bucket: s => s
     .add(C(0.22, 0.17, 0.36, 18), W, [0, 0.18, 0])
