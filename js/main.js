@@ -197,15 +197,18 @@ function fingerInput() {
 
 // ---------- the loop ----------
 let last = performance.now(), acc = 0;
-// What each frame's own work cost (the rules, the drawing's set-up and its calls to the graphics),
-// the last 600 frames, for the frame-time check (tools/perf.mjs).
-const cost = new Float32Array(600);
-let costN = 0;
+// What each frame's own work cost, the last 600 frames, for the frame-time check (tools/perf.mjs):
+// the whole frame, one step of the rules (a slow frame runs several), and the drawing (setting up
+// every thing's place, and the calls to the graphics).
+const cost = { frame: new Float32Array(600), step: new Float32Array(600), draw: new Float32Array(600), n: 0 };
+let stepMs = 0, drawMs = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const t0 = performance.now();
+  stepMs = 0; drawMs = 0;
   work(now);
-  cost[costN++ % cost.length] = performance.now() - t0;
+  const i = cost.n++ % 600;
+  cost.frame[i] = performance.now() - t0; cost.step[i] = stepMs; cost.draw[i] = drawMs;
 }
 function work(now) {
   // A late frame (a busy phone, a slow browser) catches the rules up to the clock, up to a tenth of
@@ -219,10 +222,14 @@ function work(now) {
   if (state === 'intro' && game.started) { state = 'play'; intro.hidden = true; }
   acc += dt;
   let steps = 0;
+  const t1 = performance.now();
   while (acc >= STEP && steps < 8) { handle(game.step(STEP)); acc -= STEP; steps++; }
   if (steps === 8) acc = 0;
+  const t2 = performance.now();
+  stepMs = steps ? (t2 - t1) / steps : 0;
   render.update(dt, game);
   overlay(dt);
+  drawMs = performance.now() - t2;
   drawClock();
 }
 
@@ -497,6 +504,6 @@ globalThis.swallower = {
   get game() { return game; },
   get build() { return BUILD; },
   start,
-  frameCost() { return Array.from(cost.slice(0, Math.min(costN, cost.length))); },
+  frameCost() { const k = Math.min(cost.n, 600); return { frame: Array.from(cost.frame.slice(0, k)), step: Array.from(cost.step.slice(0, k)), draw: Array.from(cost.draw.slice(0, k)) }; },
   get held() { return game ? { level: current + 1, things: game.items.length, size: game.hole.size } : null; },
 };
