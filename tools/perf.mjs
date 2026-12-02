@@ -37,8 +37,8 @@ for (const n of levels) {
     const gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
     const gaps = [];
 
-    let last = performance.now();
-    const end = last + secs * 1000;
+    // A gap is between two frames' own times: the first frame only starts the measurement.
+    let last = 0, end = 0;
     const tick = now => {
       gaps.push(now - last); last = now;
       // A level won (or lost) early ends the measurement: after it come the win card and the next level.
@@ -53,7 +53,7 @@ for (const n of levels) {
         done({ gpu, stepMs: { p50: pick(c.step, 0.5), p95: pick(c.step, 0.95) }, drawMs: { p50: pick(c.draw, 0.5), p95: pick(c.draw, 0.95) }, frameWorkAt60fpsMs: at60, frames: gaps.length, fps: +(1000 / mean).toFixed(1), meanMs: +mean.toFixed(1), p95Ms: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), over33: gaps.filter(g => g > 33.4).length, things: globalThis.swallower.game.items.length, size: globalThis.swallower.game.hole.size });
       }
     };
-    requestAnimationFrame(tick);
+    requestAnimationFrame(now => { last = now; end = now + secs * 1000; requestAnimationFrame(tick); });
   }), seconds);
   rows.push({ level: n, ...r });
   console.log(JSON.stringify({ level: n, ...r }));

@@ -19,6 +19,7 @@ function put(g, kind, x, z) {
   return it;
 }
 import { KINDS } from '../js/levels.js';
+import { Driver } from '../js/bot.js';
 const KINDS_R = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.r]));
 const run = (g, secs, x = 0, z = 0) => { const ev = []; for (let t = 0; t < secs; t += 1 / 60) { g.input(x, z); ev.push(...g.step(1 / 60)); } return ev; };
 
@@ -100,6 +101,16 @@ test('a thing the new size takes is not called too big while the mouth eases wid
   assert.ok(!ev.some(e => e.type === 'tooBig'));
 });
 
+test('a thing a Big Gulp takes is not called too big while the mouth eases wider', () => {
+  const g = bare();
+  const h = g.hole;
+  h.size = 5; h.R = radiusOf(5); h.gulpT = 6; // just took a Big Gulp: the mouth is still its plain width
+  put(g, 'cart', h.x, h.z);
+  assert.ok(sizeToFit('cart') > h.size && KINDS.cart.r <= FIT * g.targetR());
+  const ev = run(g, 1 / 60);
+  assert.ok(!ev.some(e => e.type === 'tooBig'));
+});
+
 test('swallowing a size worth grows the hole a size, and its mouth eases wider', () => {
   const g = bare();
   const h = g.hole;
@@ -121,6 +132,17 @@ test('the clock starts at the first move and stops while paused', () => {
   g.paused = true;
   run(g, 2, 1, 0);
   assert.ok(Math.abs(g.timeLeft - (g.time - 1)) < 0.05);
+});
+
+test('a finger too slight to start the clock does not move the hole either, nor does one while paused', () => {
+  const g = bare();
+  const x0 = g.hole.x;
+  run(g, 2, 0.05, 0);
+  assert.equal(g.started, false);
+  assert.equal(g.hole.x, x0);
+  g.paused = true;
+  g.input(1, 0);
+  assert.equal(g.started, false);
 });
 
 test('the hole moves the way the finger says, about 2.5 hole widths a second when small', () => {
@@ -204,6 +226,37 @@ test('a sting counts a goal down only by what leaves the hole: more of its kind 
   assert.equal(g.goals[0].got, 2);
   assert.equal(ouch.lostGoals, 0);
   assert.deepEqual(ouch.kinds, []);
+});
+
+test('only food counts as swallowed and in a streak: not a pickup, not a prickle ball, and not what it spat out', () => {
+  const g = bare();
+  const h = g.hole;
+  g.started = true;
+  put(g, 'magnet', h.x, h.z);
+  for (let k = 0; k < 5; k++) put(g, 'apple', h.x, h.z);
+  const ev = run(g, 0.1);
+  assert.equal(g.swallowed, 5);
+  assert.deepEqual(ev.filter(e => e.type === 'gulp').map(e => e.combo).sort((a, b) => a - b), [1, 2, 3, 4, 5]);
+  const ball = put(g, 'grump', h.x, h.z);
+  ball.home = [h.x - Math.cos(ball.id * 1.7) * 0.45, h.z - Math.sin(ball.id * 1.7) * 0.45];
+  const ouch = run(g, 1 / 60).find(e => e.type === 'ouch');
+  assert.ok(ouch.coughed.length > 0);
+  assert.equal(g.swallowed, 5 - ouch.coughed.length);
+  assert.equal(g.swallowed, g.eaten.length);
+});
+
+test('the automated player counts a sting, which takes things back, as no swallow', () => {
+  const g = new Game(5);
+  const drv = new Driver(g);
+  g.swallowed = 3; g.t = 1;
+  drv.steer(1 / 30);
+  assert.equal(drv.ateAt, 1);
+  g.swallowed = 1; g.t = 5; // a sting spat two out
+  drv.steer(1 / 30);
+  assert.equal(drv.ateAt, 1);
+  g.swallowed = 2; g.t = 6;
+  drv.steer(1 / 30);
+  assert.equal(drv.ateAt, 6);
 });
 
 test('a hole with nothing left it can swallow grows by itself, so no level is left unwinnable', () => {

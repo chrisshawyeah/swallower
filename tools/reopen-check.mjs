@@ -83,8 +83,10 @@ await page.mouse.up();
 // Run the clock out: the lose card is a level boundary, and the new version loads there.
 await page.evaluate(() => { globalThis.swallower.game.timeLeft = 0.05; });
 try {
-  await page.waitForFunction(() => document.querySelector('meta[name="build"]')?.content === 'ccc3333', null, { timeout: 25000 });
-  console.log('after the level ended: now', await meta(), 'state', await state(), 'level', await page.evaluate(() => globalThis.swallower.level + 1));
+  await page.waitForFunction(() => document.querySelector('meta[name="build"]')?.content === 'ccc3333' && globalThis.swallower?.state === 'intro', null, { timeout: 25000 });
+  const lv = await page.evaluate(() => globalThis.swallower.level + 1);
+  console.log('after the level ended: now', await meta(), 'level', lv);
+  if (lv !== 4) fail(`came back on level ${lv}, not 4`);
 } catch { fail(`did not load the new version after the level ended: ${await meta()}, state ${await state()}`); }
 await browser.close();
 server.close();

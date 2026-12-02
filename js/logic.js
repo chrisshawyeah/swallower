@@ -87,9 +87,10 @@ export class Game {
   // The finger: a direction on the board, its length from 0 (stand still) to 1 (full speed).
   input(x, z) {
     const len = Math.hypot(x, z);
-    if (len > 1) { x /= len; z /= len; }
+    if (len <= 0.05) { x = 0; z = 0; } // too slight to start the clock is too slight to move the hole
+    else if (len > 1) { x /= len; z /= len; }
     this.ix = x; this.iz = z;
-    if (len > 0.05 && !this.started && this.status === 'play') this.started = true;
+    if (len > 0.05 && !this.started && !this.paused && this.status === 'play') this.started = true;
   }
 
   targetR() {
@@ -188,7 +189,7 @@ export class Game {
       } else if (d < R + it.r * 0.5) {
         // Too big: it rocks on the rim, and the screen says which size takes it (not while the
         // mouth is still easing up to a size that already takes it).
-        if (it.wobble < 0.3 && sizeToFit(it.kind) > h.size) ev.push({ type: 'tooBig', id: it.id, kind: it.kind, size: sizeToFit(it.kind) });
+        if (it.wobble < 0.3 && it.r > FIT * this.targetR()) ev.push({ type: 'tooBig', id: it.id, kind: it.kind, size: sizeToFit(it.kind) });
         it.wobble = 1;
       }
       if (it.wobble > 0) it.wobble = Math.max(0, it.wobble - dt * 1.6);
@@ -223,8 +224,6 @@ export class Game {
     it.state = 'falling';
     it.fallT = 0;
     it.ox = it.x - h.x; it.oz = it.z - h.z;
-    this.swallowed++;
-    this.combo++; this.comboT = 0.45;
     const k = KINDS[it.kind];
     if (k.hazard) {
       // A prickle ball: the hole shrinks a size (keeping half of that size's meter), smarts for a
@@ -238,6 +237,7 @@ export class Game {
       const out = [...recent.filter(e => !this.goalKinds.has(e.kind)), ...recent.filter(e => this.goalKinds.has(e.kind))]
         .slice(0, was > 1 ? SPIT : Math.ceil(SPIT / 2));
       this.eaten = this.eaten.filter(e => !out.includes(e));
+      this.swallowed -= out.length; // they count again when swallowed again
       // They are thrown two to three hole widths out, in a ring.
       const R1 = radiusOf(h.size);
       const lost = [];
@@ -272,6 +272,8 @@ export class Game {
       ev.push({ type: 'pickup', id: it.id, kind: it.kind });
       return;
     }
+    this.swallowed++;
+    this.combo++; this.comboT = 0.45;
     const value = valueOf(it.kind);
     const g = this.goals.find(q => q.kind === it.kind);
     let goal = false;

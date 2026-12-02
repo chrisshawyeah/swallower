@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 // js/models.js and js/render.js import 'three' as the page does (its import map); here it is the
 // repo's own copy in vendor/.
@@ -13,7 +14,7 @@ const { Fx } = await import('../js/fx.js');
 const { Sound } = await import('../js/audio.js');
 const { geometryFor } = await import('../js/models.js');
 const { Render } = await import('../js/render.js');
-const { Game } = await import('../js/logic.js');
+const { Game, radiusOf } = await import('../js/logic.js');
 const { KINDS, LEVELS } = await import('../js/levels.js');
 
 // Anything: every property and every call gives this back (a 2D context, a gradient, image data).
@@ -149,9 +150,59 @@ test('the floor far below and its shadow are cut across the whole shaft, as the 
     const sh = toon();
     m.onBeforeCompile(sh);
     assert.match(sh.fragmentShader, /discard/);
-    // The shaft's wall reaches all but a hair of its radius, so a cut any narrower shows a pale arc.
-    assert.equal(sh.uniforms.uHole?.value.z, game.hole.R);
+    // A Size 1 shaft ends 1.2 m down, far above them: a cut there shows the sky under the board's edge.
+    assert.equal(sh.uniforms.uHole?.value.z, 0);
+    // From Size 8 the shaft goes past them. Its wall reaches all but a hair of its radius, so a cut
+    // any narrower shows a pale arc.
+    game.hole.R = radiusOf(8);
+    r.update(0, game);
+    assert.equal(sh.uniforms.uHole.value.z, game.hole.R);
+    game.hole.R = radiusOf(7);
+    r.update(0, game);
+    assert.equal(sh.uniforms.uHole.value.z, 0, 'a Size 7 shaft ends 3.6 m down');
   }
+});
+
+test('a pickup has no instance colours: it is drawn by the plain instanced shader', () => {
+  const n = LEVELS.findIndex((_, i) => new Game(i).items.some(it => KINDS[it.kind].pickup));
+  const { r } = fakeRender();
+  const game = new Game(n);
+  r.load(game);
+  const kind = game.items.find(it => KINDS[it.kind].pickup).kind;
+  assert.equal(r.kinds.get(kind).mesh.instanceColor, null);
+});
+
+// The page's own files, read as text: what CSS alone decides.
+const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const CSS = read('css/game.css').replace(/\/\*[\s\S]*?\*\//g, '');
+// The declarations of every rule whose selector list holds this selector, run together.
+const rule = sel => [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => m[1].split(',').some(s => s.trim() === sel)).map(m => m[2]).join(';');
+const zOf = sel => Number(/z-index:\s*(-?\d+)/.exec(rule(sel))?.[1] ?? 0);
+
+test('a met goal shows no size badge, even when the hole is smaller than its things', () => {
+  assert.match(rule('.goals li.done .need'), /display:\s*none/);
+});
+
+test('the sound and level buttons stay above the end card\'s backdrop; the loading screen covers them', () => {
+  assert.ok(zOf('.top') > zOf('.card-wrap'), `.top ${zOf('.top')}, .card-wrap ${zOf('.card-wrap')}`);
+  assert.ok(zOf('.loading') > zOf('.top'), `.loading ${zOf('.loading')}, .top ${zOf('.top')}`);
+});
+
+test('every module js/main.js imports, however deep, is preloaded by the page', () => {
+  const preloaded = new Set([...read('index.html').matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(m => m[1]));
+  const seen = new Set(), todo = ['js/main.js'];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const m of read(f).matchAll(/^\s*(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm)) {
+      const s = m[1] ?? m[2];
+      todo.push(s === 'three' ? 'vendor/three.module.js' : new URL(s, 'file:///' + f).pathname.slice(1));
+    }
+  }
+  seen.delete('js/main.js'); // the page's own script tag
+  assert.ok(seen.size >= 9, [...seen].join(' '));
+  for (const f of seen) assert.ok(preloaded.has(f), `${f} not preloaded`);
 });
 
 test('a tinted kind\'s shader puts the thing\'s colour on its W parts only', () => {

@@ -281,7 +281,6 @@ export class Render {
       if (!byKind.has(it.kind)) byKind.set(it.kind, []);
       byKind.get(it.kind).push(it);
     }
-    const white = new THREE.Color('#ffffff');
     for (const [kind, list] of byKind) {
       const geo = geometryFor(kind);
       const k = KINDS[kind];
@@ -292,11 +291,7 @@ export class Render {
       const out = new THREE.InstancedMesh(geo, outlineMaterial(width), list.length);
       out.instanceMatrix = mesh.instanceMatrix;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      if (k.tints) {
-        list.forEach((it, i) => mesh.setColorAt(i, new THREE.Color(k.tints[Math.max(0, it.tint)])));
-      } else if (k.pickup) {
-        list.forEach((it, i) => mesh.setColorAt(i, white));
-      }
+      if (k.tints) list.forEach((it, i) => mesh.setColorAt(i, new THREE.Color(k.tints[Math.max(0, it.tint)])));
       mesh.frustumCulled = out.frustumCulled = false;
       L.add(mesh, out);
       list.forEach((it, i) => { it.slot = i; });
@@ -357,7 +352,9 @@ export class Render {
     this.hole.scale.setScalar(h.R);
     this.rim.scale.set(1 + wob + pop, 1 - wob * 2 + pop * 1.5, 1 - wob + pop);
     this.holeU.value.set(h.x, h.z, h.R * 0.995);
-    this.shaftU.value.set(h.x, h.z, h.R);
+    // The floor and its shadow are cut only once the shaft reaches them (Size 8 on): a shallower
+    // shaft hides nothing there, and the cut would show the sky under the board's front edge.
+    this.shaftU.value.set(h.x, h.z, h.R * DEPTH > 3.98 ? h.R : 0);
     this.meterU.uProgress.value = game.meter();
     this.meterU.uFlash.value = this.flash;
     this.meter.visible = h.size < MAX_SIZE;
