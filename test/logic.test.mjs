@@ -2,12 +2,15 @@
 // pickups, winning and losing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, radiusOf, sizeToFit, valueOf, needFor, FIT, STAR3, STAR2, starsFor, CLOCK_ADD, BIG_GULP, MAX_SIZE } from '../js/logic.js';
+import { Game, radiusOf, sizeToFit, valueOf, needFor, FIT, STAR3, STAR2, starsFor, CLOCK_ADD, BIG_GULP, MAX_SIZE, SPIT } from '../js/logic.js';
 
 // A game on level 1 with its board emptied, to place things by hand.
 function bare(n = 0) {
   const g = new Game(n);
   for (const it of g.items) it.state = 'gone';
+  // One cupcake far off in a corner, so the hole never finds the board bare (it would grow).
+  const c = g.items.find(it => it.kind === 'cupcake');
+  Object.assign(c, { state: 'ground', x: -g.w / 2 + 0.4, z: -g.d / 2 + 0.4 });
   return g;
 }
 function put(g, kind, x, z) {
@@ -129,11 +132,11 @@ test('a prickle ball shrinks the hole a size and slows it', () => {
   const ev = run(g, 0.1);
   assert.ok(ev.some(e => e.type === 'ouch'));
   assert.equal(h.size, 2);
-  assert.equal(h.xp, 0);
+  assert.equal(h.xp, needFor(2) * 0.5);
   assert.ok(h.stunT > 0);
 });
 
-test('a sting makes the hole cough up what it lost, uncounted, out of the rim\'s reach', () => {
+test('a sting: a size down with half its meter kept, a few things spat out far, and no swallowing for a moment', () => {
   const g = bare();
   const h = g.hole;
   g.started = true;
@@ -147,13 +150,31 @@ test('a sting makes the hole cough up what it lost, uncounted, out of the rim\'s
   const ouch = ev.find(e => e.type === 'ouch');
   assert.ok(ouch && ouch.shrank);
   assert.equal(h.size, 1);
-  assert.ok(ouch.coughed.length >= Math.ceil(needFor(1)) && ouch.coughed.length <= 40);
-  assert.equal(g.goals[0].got, got - ouch.coughed.length);
+  assert.equal(h.xp, needFor(1) * 0.5);
+  assert.ok(ouch.coughed.length >= 1 && ouch.coughed.length <= SPIT);
+  assert.equal(g.goals[0].got, got - ouch.lostGoals);
   for (const id of ouch.coughed) {
     const it = g.items[id];
     assert.equal(it.state, 'ground');
-    assert.ok(Math.hypot(it.x - h.x, it.z - h.z) > h.R + it.r * 0.6 + 0.05, 'out of the rim\'s pull');
+    assert.ok(Math.hypot(it.x - h.x, it.z - h.z) > h.R * 3, 'thrown well clear');
   }
+  // Stung, it swallows nothing for a moment, even right over a thing.
+  const apple = put(g, 'apple', h.x, h.z);
+  run(g, 0.5);
+  assert.equal(apple.state, 'ground');
+  run(g, 1.5);
+  assert.notEqual(apple.state, 'ground');
+});
+
+test('a hole with nothing left it can swallow grows by itself, so no level is left unwinnable', () => {
+  const g = bare();
+  g.started = true;
+  for (const it of g.items) it.state = 'gone';
+  g.goals = [{ kind: 'bench', count: 1, got: 0 }];
+  put(g, 'bench', g.hole.x + 3, g.hole.z - 3);
+  const ev = run(g, 2.5);
+  assert.ok(ev.some(e => e.type === 'size' && e.starving));
+  assert.ok(g.hole.size >= sizeToFit('bench'));
 });
 
 test('pickups: a clock adds time, a Big Gulp widens the hole, a magnet pulls things in', () => {

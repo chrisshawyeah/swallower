@@ -56,23 +56,25 @@ test('the sharp automated player wins every level with time to spare', () => {
   }
 });
 
-test('the casual automated player wins nearly every run', () => {
+test('the casual automated player wins most runs, and at least two of three on every level', () => {
   const wins = casual.flat().filter(r => r.won).length;
-  assert.ok(wins >= 56, `${wins} of 60 casual runs won`);
-  for (const runs of casual) assert.ok(runs.some(r => r.won), `level ${runs[0].level}: no casual win`);
+  assert.ok(wins >= 48, `${wins} of 60 casual runs won`);
+  for (const runs of casual) assert.ok(runs.filter(r => r.won).length >= 2, `level ${runs[0].level}: ${runs.filter(r => r.won).length} casual wins`);
 });
 
 test('difficulty rises: each scene asks more of the player than the one before', () => {
-  // The share of the clock the sharp player needs, and how long it plays, by scene.
-  const byWorld = w => sharp.filter((_, n) => LEVELS[n].world === w);
+  // The share of the clock the casual player needs (the middle of its three runs: the clocks are
+  // set from it), how long the sharp player plays, and the prickle balls, by scene.
   const order = ['park', 'toys', 'beach', 'farm'];
-  const pace = order.map(w => byWorld(w).reduce((a, r) => a + r.time / r.clock, 0) / 5);
-  const time = order.map(w => byWorld(w).reduce((a, r) => a + r.time, 0) / 5);
+  const levelsOf = w => LEVELS.map((l, n) => n).filter(n => LEVELS[n].world === w);
+  const mid = n => [...casual[n].map(r => r.time)].sort((a, b) => a - b)[1] / LEVELS[n].time;
+  const share = order.map(w => levelsOf(w).reduce((a, n) => a + mid(n), 0) / 5);
+  const time = order.map(w => levelsOf(w).reduce((a, n) => a + sharp[n].time, 0) / 5);
   const hazards = order.map(w => levels.filter(l => l.world === w).reduce((a, l) => a + l.items.filter(i => KINDS[i.kind].hazard).length, 0));
   for (let k = 1; k < 4; k++) {
-    assert.ok(pace[k] > pace[k - 1], `pace ${pace.map(p => p.toFixed(2))}`);
+    assert.ok(share[k] > share[k - 1], `share ${share.map(p => p.toFixed(2))}`);
     assert.ok(time[k] > time[k - 1], `time ${time.map(p => p.toFixed(1))}`);
     assert.ok(hazards[k] > hazards[k - 1], `prickle balls ${hazards}`);
   }
-  assert.ok(sharp[19].time / sharp[19].clock > sharp[0].time / sharp[0].clock * 2);
+  assert.ok(mid(19) > mid(0) + 0.2, `level 20 asks ${mid(19).toFixed(2)} of its clock, level 1 ${mid(0).toFixed(2)}`);
 });

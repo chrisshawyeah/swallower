@@ -39,15 +39,17 @@ else {
   }
 }
 if (process.argv.includes('--suggest')) {
-  // The clock each level should have: the faster of the two players' times over a share of the
-  // clock that grows from 28% at level 1 to 55% at level 20, never under 25 seconds, rounded up to
-  // 5 seconds, and with room for every casual run to finish inside 80% of it. (People cannot see
-  // the whole board as the players do, so the clocks leave them more room than the players need.)
+  // The clock each level should have, from the casual player (a careless one, who still sees the
+  // whole board): its middle run of three should use half the clock at level 1, rising evenly to
+  // 80% at level 20, the hardest; the sharp player must finish inside 72%; never under 20 seconds,
+  // rounded up to 5 seconds.
   for (const r of rows) {
-    const pace = 0.28 + (0.27 * (r.level - 1)) / (LEVELS.length - 1);
-    const best = Math.min(r.sharpTime, r.casualTime);
-    let clock = Math.max(25, Math.ceil(best / pace / 5) * 5);
-    while (Math.max(...r.casualTimes) / clock > 0.8 || r.casualTime / clock > 0.7) clock += 5;
-    console.log(`level ${r.level}: sharp ${r.sharpTime}s, casual ${r.casualTime}s -> clock ${clock}s (pace ${pace.toFixed(2)})`);
+    const use = 0.5 + (0.3 * (r.level - 1)) / (LEVELS.length - 1);
+    // The middle of the three casual runs is the yardstick (one unlucky run of stings should not
+    // loosen a level's clock for everyone).
+    const mid = [...r.casualTimes].sort((a, b) => a - b)[1];
+    let clock = Math.max(20, Math.ceil(mid / use / 5) * 5);
+    while (r.sharpTime / clock > 0.72) clock += 5;
+    console.log(`level ${r.level}: sharp ${r.sharpTime}s, casual ${r.casualTime}s -> clock ${clock}s (casual uses ${use.toFixed(2)})`);
   }
 }

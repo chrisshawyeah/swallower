@@ -66,6 +66,13 @@ export class Fx {
     }
   }
 
+  // A picture from its address, made once.
+  image(src) {
+    this.images ||= new Map();
+    if (!this.images.has(src)) { const im = new Image(); im.src = src; this.images.set(src, im); }
+    return this.images.get(src);
+  }
+
   get busy() { return this.pops.length || this.words.length || this.confetti.length || this.arrows.length || this.rings.length || this.tag || this.finger; }
 
   draw(dt) {
@@ -112,13 +119,18 @@ export class Fx {
       g.fillStyle = '#2a1a3d'; g.fillText(b.text, b.x, b.y + 1);
     }
     // Arrows to goal things out of sight, on the screen's edge.
+    // Each is a bubble with the goal thing's picture and a point toward it.
     for (const a of this.arrows) {
       g.save();
-      g.translate(a.x, a.y); g.rotate(a.angle);
+      g.translate(a.x, a.y);
+      g.rotate(a.angle);
       g.fillStyle = '#ffffff'; g.strokeStyle = '#2a1a3d'; g.lineWidth = 3;
-      g.beginPath(); g.moveTo(16, 0); g.lineTo(-8, -12); g.lineTo(-3, 0); g.lineTo(-8, 12); g.closePath();
-      g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(30, 0); g.lineTo(12, -11); g.lineTo(12, 11); g.closePath(); g.fill(); g.stroke();
       g.restore();
+      g.fillStyle = '#ffffff'; g.strokeStyle = '#2a1a3d'; g.lineWidth = 3;
+      g.beginPath(); g.arc(a.x, a.y, 19, 0, 7); g.fill(); g.stroke();
+      const img = a.icon && this.image(a.icon);
+      if (img && img.complete) g.drawImage(img, a.x - 16, a.y - 16, 32, 32);
     }
     // Pops.
     for (const p of this.pops) {

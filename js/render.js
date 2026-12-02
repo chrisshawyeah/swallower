@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { KINDS, WORLDS, rng } from './levels.js';
 import { geometryFor } from './models.js';
-import { FALL_TIME, MAX_SIZE } from './logic.js';
+import { FALL_TIME, MAX_SIZE, POP_TIME } from './logic.js';
 
 const PITCH = THREE.MathUtils.degToRad(56); // the camera looks down this steeply
 const FOV = 38;
@@ -320,7 +320,7 @@ export class Render {
   // 22% of the screen's width when small and up to 33% when big (as in the studied games). A wide
   // screen shows more of the board around it.
   wantDist(R, size) {
-    const frac = Math.min(0.33, 0.22 + 0.014 * (size - 1)) * (this.w > this.h ? 0.6 : 1);
+    const frac = Math.min(0.33, 0.22 + 0.014 * (size - 1)) * (this.w > this.h ? 0.5 : 1);
     const vt = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     const m = Math.min(2 * vt * this.camera.aspect, (2 * vt) / Math.sin(PITCH));
     return (2 * R) / (frac * m);
@@ -389,17 +389,20 @@ export class Render {
             tmpQ.premultiply(tmpQ2);
           }
         }
+        let px = it.x, pz = it.z;
         if (it.popT > 0 && it.state === 'ground') {
-          const k = 1 - it.popT / 0.45;
-          y += Math.sin(k * Math.PI) * 1.2;
-          sc *= 0.4 + 0.6 * Math.min(1, k * 1.6);
+          // Coughed up: it flies in an arc from the hole to where it lands.
+          const k = 1 - it.popT / POP_TIME;
+          px = it.px + (it.x - it.px) * k; pz = it.pz + (it.z - it.pz) * k;
+          y += Math.sin(k * Math.PI) * (1 + Math.hypot(it.x - it.px, it.z - it.pz) * 0.35);
+          sc *= 0.5 + 0.5 * Math.min(1, k * 2);
         }
-        tmpP.set(it.x, y, it.z);
+        tmpP.set(px, y, pz);
         tmpS.setScalar(sc);
         tmpM.compose(tmpP, tmpQ, tmpS);
         mesh.setMatrixAt(it.slot, tmpM);
         // Its shadow, while it stands on the ground.
-        const on = it.state === 'ground' || (it.state === 'falling' && it.fallT <= 0);
+        const on = (it.state === 'ground' && !(it.popT > 0)) || (it.state === 'falling' && it.fallT <= 0);
         const s = on ? it.r * 2.5 : 0;
         tmpM.makeScale(s || 1e-4, 1, s || 1e-4).setPosition(it.x, 0.01, it.z);
         this.shadows.setMatrixAt(si++, tmpM);
