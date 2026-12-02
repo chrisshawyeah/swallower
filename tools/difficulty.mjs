@@ -21,8 +21,9 @@ for (let n = 0; n < LEVELS.length; n++) {
   const won = casual.filter(c => c.won), wonTime = won.reduce((a, c) => a + c.time, 0) / won.length;
   const need = Math.max(...lv.goals.map(g => sizeToFit(g.kind)));
   // Growth on the board against growth the biggest goal needs: under about 1.4 the player must
-  // swallow nearly everything.
-  const xp = lv.items.reduce((a, i) => a + (KINDS[i.kind].hazard || KINDS[i.kind].pickup ? 0 : valueOf(i.kind)), 0);
+  // swallow nearly everything. Only what the hole takes before that size counts: a thing that needs
+  // the size (or a bigger one) cannot help it get there.
+  const xp = lv.items.reduce((a, i) => a + (KINDS[i.kind].hazard || KINDS[i.kind].pickup || sizeToFit(i.kind) >= need ? 0 : valueOf(i.kind)), 0);
   let xpNeed = 0; for (let s = 1; s < need; s++) xpNeed += needFor(s);
   rows.push({
     level: n + 1, world: lv.world, board: `${lv.w}x${lv.d}`, things: lv.items.length,

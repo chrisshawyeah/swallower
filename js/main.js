@@ -43,7 +43,7 @@ let current = 0, game = null, state = 'loading', driver = null;
 let bestStars = String(store.get(KEY.stars) || '').split(',').map(Number).map(n => (Number.isInteger(n) && n >= 0 && n <= 3 ? n : 0));
 while (bestStars.length < LEVELS.length) bestStars.push(0);
 bestStars.length = LEVELS.length;
-let endTimer = 0, lastSecond = -1, tagHot = 0, tagText = '';
+let endTimer = 0, lastSecond = -1, tagHot = 0, tagText = '', tagSize = 0;
 
 // ---------- sound and its button ----------
 const soundBtn = $('sound');
@@ -66,9 +66,9 @@ function drawGoals() {
   goalsEl.setAttribute('aria-label', 'Swallow ' + game.goals.map(g => `${g.count} ${g.count === 1 ? KINDS[g.kind].name : KINDS[g.kind].names}`).join(' and '));
 }
 // A goal thing still too big for the hole shows the size that takes it; the badge goes once the
-// hole is that size.
+// hole takes it, at that size or wider with a Big Gulp (and comes back when the Big Gulp ends).
 function markReady() {
-  for (const li of goalsEl.children) li.classList.toggle('ready', game.hole.size >= sizeToFit(li.dataset.kind));
+  for (const li of goalsEl.children) li.classList.toggle('ready', game.canEat(li.dataset.kind));
 }
 function bumpGoal(kind) {
   const li = goalsEl.querySelector(`[data-kind="${kind}"]`);
@@ -224,8 +224,9 @@ function work(now) {
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); // the first frame's time can be before `last`
   last = now;
   if (!game || state === 'loading' || state === 'gone') return;
-  if (driver && (state === 'play' || state === 'intro')) game.input(...driver.steer(dt));
-  else if (state === 'play' || state === 'intro') game.input(...fingerInput());
+  const steering = !game.paused && (state === 'play' || state === 'intro'); // the open level page pauses
+  if (driver && steering) game.input(...driver.steer(dt));
+  else if (steering) game.input(...fingerInput());
   else game.input(0, 0);
   if (state === 'intro' && game.started) { state = 'play'; intro.hidden = true; }
   acc += dt;
@@ -266,7 +267,8 @@ function handle(events) {
     } else if (e.type === 'goal') {
       sound.goal();
     } else if (e.type === 'tooBig') {
-      if (Date.now() - tagHot > 1500) { tagHot = Date.now(); tagText = `Size ${e.size} eats this`; }
+      // A thing needing another size shows its own at once; the same size keeps the tag as it is.
+      if (Date.now() - tagHot > 1500 || e.size !== tagSize) { tagHot = Date.now(); tagSize = e.size; tagText = `Size ${e.size} eats this`; }
     } else if (e.type === 'ouch') {
       sound.ouch(); buzz.tick(0);
       fx.word('Ouch!', '#c58cff', 48);
@@ -295,6 +297,7 @@ function holeOnScreen() {
 function overlay(dt) {
   const h = game.hole;
   if (state === 'play' || state === 'intro') {
+    markReady(); // a Big Gulp coming and going changes what the hole takes
     const p = render.project(h.x, 0, h.z + h.R * 1.35);
     const hot = Date.now() - tagHot < 1500;
     fx.tag = { x: p.x, y: p.y + 16, text: hot ? tagText : `Size ${h.size}`, hot };
@@ -303,7 +306,7 @@ function overlay(dt) {
     // Badges over goal things still too big for the hole.
     for (const g of game.goals) {
       const need = sizeToFit(g.kind);
-      if (g.got >= g.count || need <= h.size) continue;
+      if (g.got >= g.count || game.canEat(g.kind)) continue;
       for (const it of game.items) {
         if (it.kind !== g.kind || it.state !== 'ground') continue;
         const q = render.project(it.x, KINDS[it.kind].h + 0.25, it.z);
@@ -328,10 +331,13 @@ function overlay(dt) {
       // Where the line from the hole to it leaves the safe box, kept inside the box (the hole can be
       // outside it, under the goal bar).
       const bx0 = edge, bx1 = fx.w - edge, by0 = top, by1 = fx.h - edge;
-      const tx = Math.cos(ang) > 0 ? (bx1 - c.x) / Math.cos(ang) : (bx0 - c.x) / Math.cos(ang);
-      const ty = Math.sin(ang) > 0 ? (by1 - c.y) / Math.sin(ang) : (by0 - c.y) / Math.sin(ang);
-      const t = Math.min(Math.abs(tx), Math.abs(ty));
-      fx.arrows.push({ x: Math.max(bx0, Math.min(bx1, c.x + Math.cos(ang) * t)), y: Math.max(by0, Math.min(by1, c.y + Math.sin(ang) * t)), angle: ang, icon: render.icon(g.kind) });
+      // A side the hole is already beyond, the line heading further out, does not stop it (its
+      // distance is negative); the clamp below keeps the arrow on that side of the box.
+      const cs = Math.cos(ang), sn = Math.sin(ang);
+      const tx = cs > 1e-9 ? (bx1 - c.x) / cs : cs < -1e-9 ? (bx0 - c.x) / cs : Infinity;
+      const ty = sn > 1e-9 ? (by1 - c.y) / sn : sn < -1e-9 ? (by0 - c.y) / sn : Infinity;
+      const ahead = Math.min(tx >= 0 ? tx : Infinity, ty >= 0 ? ty : Infinity), t = Number.isFinite(ahead) ? ahead : 0;
+      fx.arrows.push({ x: Math.max(bx0, Math.min(bx1, c.x + cs * t)), y: Math.max(by0, Math.min(by1, c.y + sn * t)), angle: ang, icon: render.icon(g.kind) });
     }
   } else { fx.tag = null; fx.arrows = []; fx.badges = []; }
   if (state === 'intro' && !intro.hidden) fx.arrows = [];
@@ -361,6 +367,7 @@ function lost() {
 // How much of the goal list was swallowed, 0 to 1.
 const closeness = () => game.goals.reduce((a, g) => a + Math.min(g.got, g.count), 0) / game.goals.reduce((a, g) => a + g.count, 0);
 function showEnd(win, stars) {
+  if (state === 'gone') return; // a new version is loading
   // The level page opened during the flourish: the card waits for it to close (unless a level starts).
   if (levelsBox.open) { levelsBox.addEventListener('close', () => { if (state === 'won' || state === 'lost') showEnd(win, stars); }, { once: true }); return; }
   const last = current === LEVELS.length - 1;
@@ -416,7 +423,7 @@ function renderLevels() {
 // The picture on a level's tile: its showpiece, else its first goal.
 const tileKind = i => { const goals = LEVELS[i].goals.map(g => g[0]); return goals.find(k => KINDS[k].star) || goals[0]; };
 function openLevels() {
-  if (!game) return;
+  if (!game || state === 'gone') return; // a new version is loading
   renderLevels();
   // Opened in the middle of a level, the page is the pause: it says so and offers to carry on.
   const midLevel = (state === 'play' || state === 'paused') && game.started;
@@ -471,8 +478,12 @@ const FRESH = ['index.html', 'css/game.css', 'fonts/nunito.woff2', 'js/main.js',
   'vendor/three.module.js', 'vendor/three.core.js', 'vendor/RoundedBoxGeometry.js'];
 const AWAY_MS = 30000, CHECK_MS = 20000, LIVE_MS = 8000, RETRY_MS = 60000;
 let newBuild = '', checking = 0, hiddenAt = 0, reopenedAt = 0;
-const lastReload = () => { const [build, at] = String(store.get(KEY.update) || '').split('@'); return { build, at: Number(at) || 0 }; };
-if (lastReload().build === BUILD) store.remove(KEY.update); // that reload worked
+// The last reload for a new version ("build@time"), so a page the cache served old again does not
+// reload in a loop: kept in storage and in memory, and with storage blocked carried across the
+// reload in the address (?updated=, which is newer than anything stored when it is there).
+let reloadMark = params.get('updated') || store.get(KEY.update) || '';
+const lastReload = () => { const [build, at] = String(reloadMark).split('@'); return { build, at: Number(at) || 0 }; };
+if (lastReload().build === BUILD) { store.remove(KEY.update); reloadMark = ''; } // that reload worked
 async function liveBuild() {
   const page = await fetch(location.pathname, { cache: 'reload', signal: globalThis.AbortSignal?.timeout?.(LIVE_MS) });
   return (page.ok && /<meta name="build" content="([^"]*)"/.exec(await page.text())?.[1]) || '';
@@ -494,9 +505,11 @@ async function checkForUpdate() {
   } catch { /* offline: next time */ } finally { if (checking === started) checking = 0; }
 }
 const recheck = () => (newBuild ? loadNewBuildWhenFree() : checkForUpdate());
+// The opening card counts as untouched only with no key held (one pressed starts the level on the
+// next frame); reopened and not touched since counts on the card too, tapped away or not.
 const free = () => newBuild && !levelsBox.open && (
-  (state === 'intro' && !game.started && !intro.hidden) || ((state === 'won' || state === 'lost') && !$('end').hidden) || (state === 'paused' && reopenedAt > touchedAt) ||
-  (state === 'play' && reopenedAt > touchedAt));
+  (state === 'intro' && !game.started && !intro.hidden && !keys.size) || ((state === 'won' || state === 'lost') && !$('end').hidden) ||
+  ((state === 'intro' || state === 'paused' || state === 'play') && reopenedAt > touchedAt));
 function loadNewBuildWhenFree() {
   if (!free()) return;
   reloadAt(state === 'won' ? (current + 1) % LEVELS.length : current); // where the card's Next goes
@@ -504,11 +517,14 @@ function loadNewBuildWhenFree() {
 function reloadAt(n) {
   if (state === 'gone') return true; // already on its way
   state = 'gone';
+  clearTimeout(endTimer); // no end card, chimes or Next over the page that is going
   store.set(KEY.level, n);
-  store.set(KEY.update, `${newBuild}@${Date.now()}`);
+  reloadMark = `${newBuild}@${Date.now()}`;
+  store.set(KEY.update, reloadMark);
   const u = new URL(location.href);
-  u.searchParams.delete('level');
+  u.searchParams.delete('level'); u.searchParams.delete('updated');
   if (store.get(KEY.level) !== String(n)) u.searchParams.set('level', n + 1); // storage blocked
+  if (store.get(KEY.update) !== reloadMark) u.searchParams.set('updated', reloadMark); // the same
   location.replace(u.href);
   return true;
 }
@@ -516,11 +532,11 @@ window.addEventListener('pageshow', e => { if (e.persisted) checkForUpdate(); })
 setTimeout(checkForUpdate, 4000);
 
 // ---------- go ----------
-// ?level=7 opens level 7 once; then the address forgets it, so a reload comes back to the level
-// being played.
+// ?level=7 opens level 7 once; then the address forgets it (and ?updated=, kept in memory above),
+// so a reload comes back to the level being played.
 const asked = Number(params.get('level'));
 let first = Number.isFinite(asked) && asked >= 1 ? asked - 1 : Number(store.get(KEY.level)) || 0;
-if (params.has('level')) { const u = new URL(location.href); u.searchParams.delete('level'); history.replaceState(null, '', u.href); }
+if (params.has('level') || params.has('updated')) { const u = new URL(location.href); u.searchParams.delete('level'); u.searchParams.delete('updated'); history.replaceState(null, '', u.href); }
 first = Math.max(0, Math.min(LEVELS.length - 1, Math.round(first)));
 start(first);
 $('loading').hidden = true;
@@ -532,6 +548,7 @@ globalThis.swallower = {
   get state() { return state; },
   get game() { return game; },
   get build() { return BUILD; },
+  get waiting() { return newBuild; }, // a new version fetched and waiting for a safe moment to load
   start,
   // Oldest first: once the ring has wrapped, the oldest frame is at slot n % 600.
   frameCost() { const k = Math.min(cost.n, 600), at = cost.n - k, read = a => Array.from({ length: k }, (_, j) => a[(at + j) % 600]); return { frame: read(cost.frame), step: read(cost.step), draw: read(cost.draw) }; },

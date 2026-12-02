@@ -43,9 +43,10 @@ let page;
 const ctx2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
 class TestFx extends RealFx { resize() { this.dpr = 1; this.w = 1000; this.h = 800; } }
 // Loads the page. `live` is the version the site serves; `files` answers each other fetch.
-async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200, realFx = false } = {}) {
+// `search` is the address's query ("?autoplay=sharp"); `blocked` makes every storage call throw.
+async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200, realFx = false, search = '', blocked = false } = {}) {
   const els = new Map(), timers = [], win = {}, doc = {}, store = new Map(Object.entries(stored));
-  const calls = { sound: [], replaced: [], renderDt: [] };
+  const calls = { sound: [], replaced: [], renderDt: [], steer: 0 };
   let now = 1_000_000, perf = 5000, rafFn = null, seq = 0;
   const $ = id => { if (!els.has(id)) els.set(id, new El(id)); return els.get(id); };
   const listen = o => (t, f) => (o[t] ||= []).push(f);
@@ -99,13 +100,14 @@ async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200,
         update: dt => { calls.renderDt.push(dt); perf += page.drawCost; },
       });
     },
-    Driver: function () { return { steer: () => [0, 0] }; },
+    Driver: function () { return { steer: () => { calls.steer++; return [0, 0]; } }; },
   };
   const sandbox = {
     __deps: deps, document: doc, addEventListener: listen(win.on),
-    location: { href: 'https://x.test/swallower/', pathname: '/swallower/', search: '', replace: u => calls.replaced.push(u) },
+    location: { href: `https://x.test/swallower/${search}`, pathname: '/swallower/', search, replace: u => calls.replaced.push(u) },
     history: { replaceState() {} }, URL, URLSearchParams,
-    localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
+    localStorage: blocked ? { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } }
+      : { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
     fetch: async url => {
       if (url === '/swallower/') return { ok: true, status: 200, text: async () => `<meta name="build" content="${page.live}">` };
       const status = page.files(url.replace('/swallower/', ''));
@@ -446,4 +448,129 @@ test('growing into the size, or a Big Gulp, ends "Size N eats this"', async () =
     events(p, grow);
     assert.equal(p.fx.tag.text, `Size ${p.sw.game.hole.size}`, grow.type);
   }
+});
+
+test('an arrow to a goal thing off to the side, with the hole just above the safe box, sits on that side (not by the hole)', async () => {
+  const p = await load({ stored: { 'swallower.level': 2 } });
+  play(p);
+  const g = p.sw.game, h = g.hole;
+  const bench = g.items.find(it => it.kind === 'bench');
+  for (const it of g.items) if (it.kind === 'bench' && it !== bench) it.state = 'gone';
+  // The hole at y 90, just above the box's top (60 + 34); the bench up and to the right.
+  p.project = (x, _, z) => (x === bench.x && z === bench.z ? { x: 1200, y: 70, behind: false } : x === h.x && z === h.z ? { x: 500, y: 90, behind: false } : { x: 400, y: 500, behind: false });
+  p.frame();
+  const a = p.fx.arrows[0];
+  assert.ok(Math.abs(a.x - 970) < 1e-6 && a.y === 94, `arrow at ${a.x},${a.y}, not on the right edge`);
+  // Straight up from a hole on the box's top line: no 0/0.
+  p.project = (x, _, z) => (x === bench.x && z === bench.z ? { x: 500, y: 10, behind: false } : x === h.x && z === h.z ? { x: 500, y: 94, behind: false } : { x: 400, y: 500, behind: false });
+  p.frame();
+  assert.ok(Number.isFinite(p.fx.arrows[0].x) && Number.isFinite(p.fx.arrows[0].y), `arrow at ${p.fx.arrows[0].x},${p.fx.arrows[0].y}`);
+});
+
+test('reopened after tapping the opening card away, untouched since: the new version loads', async () => {
+  const p = await load();
+  p.$('gl').dispatch('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 });
+  p.$('gl').dispatch('pointerup', { pointerId: 1 });
+  assert.equal(p.sw.state, 'intro');
+  assert.equal(p.$('intro').hidden, true);
+  p.hide();
+  await p.advance(31000);
+  p.live = 'v2';
+  p.show();
+  await p.advance(100);
+  assert.equal(p.calls.replaced.length, 1);
+});
+
+test('an arrow key held on the opening card keeps a new version from loading over it', async () => {
+  const p = await load();
+  p.key('ArrowRight', 'ArrowRight'); // pressed, the level starts on the next frame
+  p.live = 'v2';
+  await p.advance(4500);
+  assert.deepEqual(p.calls.replaced, []);
+});
+
+test('a new version loading during the win flourish: no end card, chimes or Next after it', async () => {
+  const p = await load({ stored: { 'swallower.level': 3 } });
+  play(p);
+  await p.advance(3500);
+  events(p, { type: 'won', stars: 3 }); // its card is due 1.1 s or more from now
+  p.key('Escape', 'Escape'); // the level page, opened during the flourish
+  p.live = 'v2';
+  await p.advance(600); // the check (4 s after opening) finds the new version
+  assert.equal(p.sw.waiting, 'v2');
+  // A level chosen on the page: the page closes, and the new version loads, card still due.
+  p.$('levels').close(); p.sw.start(5);
+  assert.equal(p.calls.replaced.length, 1);
+  assert.equal(p.sw.state, 'gone');
+  const sounds = p.calls.sound.length;
+  await p.advance(5000);
+  assert.equal(p.$('end').hidden, true, 'no end card');
+  assert.equal(p.calls.sound.length, sounds, 'no chimes');
+  p.key('p', 'KeyP');
+  assert.equal(p.$('levels').open, false, 'the level page does not open over it');
+});
+
+test('the automated player does not steer while the level page pauses the game', async () => {
+  const p = await load({ search: '?autoplay=sharp' });
+  p.frame();
+  p.key('Escape', 'Escape');
+  assert.equal(p.sw.game.paused, true);
+  const was = p.calls.steer;
+  for (let i = 0; i < 10; i++) p.frame();
+  assert.equal(p.calls.steer, was);
+});
+
+test('a thing needing another size shows its own "Size N eats this" at once', async () => {
+  const p = await load();
+  play(p);
+  events(p, { type: 'tooBig', size: 4 });
+  assert.equal(p.fx.tag.text, 'Size 4 eats this');
+  await p.advance(300);
+  events(p, { type: 'tooBig', size: 6 });
+  assert.equal(p.fx.tag.text, 'Size 6 eats this');
+});
+
+test('the "Size N" badge over a goal thing goes while a Big Gulp lets the hole take it, and comes back after', async () => {
+  const p = await load({ stored: { 'swallower.level': 2 } });
+  play(p);
+  const g = p.sw.game, h = g.hole;
+  const kind = g.goals.find(q => sizeToFit(q.kind) > 1).kind;
+  h.size = sizeToFit(kind) - 1;
+  p.frame();
+  assert.ok(p.fx.badges.length > 0, 'a badge while too big');
+  h.gulpT = 3;
+  p.frame();
+  assert.equal(g.canEat(kind), true, `a Big Gulp at size ${h.size} takes a ${kind}`);
+  assert.equal(p.fx.badges.length, 0, 'no badge while the Big Gulp takes it');
+  h.gulpT = 0;
+  p.frame();
+  assert.ok(p.fx.badges.length > 0, 'back when the Big Gulp ends');
+});
+
+test('with storage blocked, a reload for a new version is remembered in the address: a page served old again does not reload in a loop', async () => {
+  const p = await load({ blocked: true, live: 'v2' });
+  await p.advance(4500);
+  assert.equal(p.calls.replaced.length, 1);
+  const to = new URL(p.calls.replaced[0]);
+  assert.match(to.searchParams.get('updated') || '', /^v2@\d+$/);
+  // The cache served v1 again: the page knows it already tried v2 a moment ago.
+  const again = await load({ blocked: true, live: 'v2', search: to.search });
+  await again.advance(4500);
+  assert.deepEqual(again.calls.replaced, [], 'no second reload within the minute');
+  await again.advance(60000);
+  again.hide(); await again.advance(31000); again.show(); await again.advance(100);
+  assert.equal(again.calls.replaced.length, 1, 'a minute on, it tries again');
+  // v2 itself: nothing to do.
+  const done = await load({ blocked: true, build: 'v2', live: 'v2', search: to.search });
+  await done.advance(4500);
+  assert.deepEqual(done.calls.replaced, []);
+});
+
+test('the size tag stays on the screen when the hole is at the front edge or a side', async () => {
+  const p = await load({ realFx: true });
+  for (const [x, y] of [[500, 830], [-20, 400], [1040, 790]]) {
+    const [tx, ty] = p.fx.tagAt(x, y, 140);
+    assert.ok(tx - 70 >= 0 && tx + 70 <= 1000 && ty - 13 >= 0 && ty + 13 <= 800, `${x},${y}: tag at ${tx},${ty}`);
+  }
+  assert.deepEqual(p.fx.tagAt(500, 400, 140), [500, 400], 'in the middle it is where it was');
 });

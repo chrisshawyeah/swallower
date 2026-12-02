@@ -6,7 +6,8 @@ import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { LEVELS } from '../js/levels.js';
+import { LEVELS, KINDS, buildLevel } from '../js/levels.js';
+import { sizeToFit, valueOf, needFor } from '../js/logic.js';
 
 // tools/apply-clocks.mjs run on a copy of js/levels.js, so the real one is never touched.
 async function applyClocks(input) {
@@ -36,6 +37,12 @@ test('difficulty.mjs scores its table on each level\'s own clock, with --suggest
     assert.equal(r.casualWon, won.length, `level ${r.level}`);
     if (won.length) assert.equal(r.casualTime, +(won.reduce((a, t) => a + t, 0) / won.length).toFixed(1), `level ${r.level}`);
   }
+  // Growth room counts only what the hole takes before the size the biggest goal needs.
+  const lv20 = buildLevel(19), need = Math.max(...lv20.goals.map(g => sizeToFit(g.kind)));
+  let xpNeed = 0; for (let s = 1; s < need; s++) xpNeed += needFor(s);
+  const helps = lv20.items.filter(i => !KINDS[i.kind].hazard && !KINDS[i.kind].pickup && sizeToFit(i.kind) < need).reduce((a, i) => a + valueOf(i.kind), 0);
+  assert.equal(plain[19].growthRoom, +(helps / xpNeed).toFixed(2));
+  assert.ok(lv20.items.some(i => sizeToFit(i.kind) >= need && !KINDS[i.kind].hazard && valueOf(i.kind) > 0), 'level 20 has things that do not count');
 });
 
 const line = (level, clock) => `level ${level}: sharp 10s, casual 20s -> clock ${clock}s (casual uses 0.50)`;

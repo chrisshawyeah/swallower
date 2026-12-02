@@ -41,6 +41,9 @@ test('every goal can be met: enough of each kind, and enough to grow on for the 
     const need = Math.max(...lv.goals.map(g => sizeToFit(g.kind)));
     let xpNeed = 0;
     for (let s = 1; s < need; s++) xpNeed += needFor(s);
+    // This counts every thing, the ones too big to help reach the size too. tools/difficulty.mjs
+    // counts only those that help, and by that count levels 5 and 20 are under 1.4 (1.35, 1.37):
+    // more on those boards to grow on is a level change, left open (REVIEW.md, round 3).
     const xp = lv.items.reduce((a, i) => a + (KINDS[i.kind].hazard || KINDS[i.kind].pickup ? 0 : valueOf(i.kind)), 0);
     assert.ok(xp >= xpNeed * 1.4, `level ${lv.n + 1}: ${xp} to grow on for ${xpNeed.toFixed(0)} needed`);
   }

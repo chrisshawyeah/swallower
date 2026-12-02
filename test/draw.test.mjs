@@ -14,7 +14,7 @@ const { Fx } = await import('../js/fx.js');
 const { Sound } = await import('../js/audio.js');
 const { geometryFor } = await import('../js/models.js');
 const { Render } = await import('../js/render.js');
-const { Game, radiusOf } = await import('../js/logic.js');
+const { Game, radiusOf, MAX_SIZE, EDGE } = await import('../js/logic.js');
 const { KINDS, LEVELS } = await import('../js/levels.js');
 
 // Anything: every property and every call gives this back (a 2D context, a gradient, image data).
@@ -114,7 +114,7 @@ function fakeRender() {
     canvas: { clientWidth: 390, clientHeight: 844 },
     renderer: new Proxy({}, { get: (t, p) => (...a) => { asked.push([p, ...a]); } }),
     scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(38, 1, 0.1, 200), ramp: new THREE.Texture(),
-    sun: new THREE.DirectionalLight(), holeU: { value: new THREE.Vector3() }, shaftU: { value: new THREE.Vector3() }, shadowTex: new THREE.Texture(),
+    sun: new THREE.DirectionalLight(), holeU: { value: new THREE.Vector3() }, shaftU: { value: new THREE.Vector3() }, boardU: { value: new THREE.Vector2() }, shadowTex: new THREE.Texture(),
     level: null, camDist: 12, camAt: new THREE.Vector3(), kick: 0, time: 0,
   });
   r.resize();
@@ -252,4 +252,43 @@ test('a move to a sharper screen redraws the 3D at its pixel ratio', () => {
   globalThis.window.devicePixelRatio = 2;
   try { r.resize(); } finally { globalThis.window.devicePixelRatio = 1; }
   assert.deepEqual(asked.filter(a => a[0] === 'setPixelRatio').at(-1), ['setPixelRatio', 2]);
+});
+
+test('a big hole hanging over the board\'s corner is cut at the edge: shaft pressed to it, rim and ring stop at it, eyes on the board', () => {
+  const { r } = fakeRender();
+  const game = new Game(LEVELS.length - 1);
+  r.load(game);
+  const h = game.hole;
+  Object.assign(h, { size: MAX_SIZE, R: radiusOf(MAX_SIZE) });
+  h.x = game.w / 2 - h.R * EDGE; h.z = -game.d / 2 + h.R * EDGE; // the far right corner, as far as it goes
+  r.update(0, game);
+  assert.deepEqual([r.boardU.value.x, r.boardU.value.y], [game.w / 2, game.d / 2]);
+  // The shaft's wall and floor: every point pressed onto the board.
+  const [wall, floor] = r.hole.children;
+  for (const m of [wall.material, floor.material]) {
+    assert.match(m.vertexShader, /clamp\(w\.x, -uBoard\.x, uBoard\.x\)/);
+    assert.match(m.vertexShader, /clamp\(w\.z, -uBoard\.y, uBoard\.y\)/);
+    assert.equal(m.uniforms.uBoard, r.boardU);
+  }
+  // The rim (and its outline) and the growth ring: nothing past the edge.
+  const rimMats = r.rim.children.map(o => o.material);
+  assert.equal(rimMats.length, 2);
+  for (const m of rimMats) {
+    const sh = toon();
+    m.onBeforeCompile(sh);
+    assert.match(sh.fragmentShader, /if \(abs\(vBPos\.x\) > uBoard\.x \|\| abs\(vBPos\.z\) > uBoard\.y\) discard;/);
+    assert.equal(sh.uniforms.uBoard, r.boardU);
+    assert.match(m.customProgramCacheKey(), /\|board$/, 'its own program, not the uncut one');
+  }
+  assert.match(r.meter.material.fragmentShader, /abs\(vB\.x\) > uBoard\.x/);
+  // The ground and the floor below are cut only on the board.
+  const sh = toon();
+  r.level.children.find(o => o.geometry?.parameters?.width === 400).material.onBeforeCompile(sh);
+  assert.match(sh.fragmentShader, /abs\(vWPos\.x\) < uBoard\.x && abs\(vWPos\.z\) < uBoard\.y\) discard/);
+  // The eyes peek over the far edge rather than float past it.
+  r.hole.updateMatrixWorld(true);
+  for (const eye of r.eyes.children) {
+    const p = eye.getWorldPosition(new THREE.Vector3());
+    assert.ok(p.z - 0.27 * h.R >= -game.d / 2 - 1e-6 && p.x + 0.27 * h.R <= game.w / 2, `eye at ${p.x.toFixed(2)},${p.z.toFixed(2)}`);
+  }
 });
