@@ -70,6 +70,15 @@ test('near the rim a thing is drawn in; a prickle ball only rolls toward a hole,
   assert.ok(Math.hypot(ball.x - ball.home[0], ball.z - ball.home[1]) <= 1.6 + 0.46);
 });
 
+test('a prickle ball starts where it rolls from: no jump on the first step', () => {
+  const g = new Game(6);
+  const balls = g.items.filter(it => it.kind === 'grump');
+  assert.ok(balls.length);
+  const was = balls.map(b => [b.x, b.z]);
+  g.step(1 / 60);
+  balls.forEach((b, i) => assert.ok(Math.hypot(b.x - was[i][0], b.z - was[i][1]) < 0.05, `ball ${b.id} jumped`));
+});
+
 test('a thing too big rocks on the rim and the screen hears which size takes it', () => {
   const g = bare();
   const h = g.hole;
@@ -80,6 +89,15 @@ test('a thing too big rocks on the rim and the screen hears which size takes it'
   assert.ok(big);
   assert.equal(big.size, sizeToFit('bench'));
   assert.ok(bench.wobble > 0);
+});
+
+test('a thing the new size takes is not called too big while the mouth eases wider', () => {
+  const g = bare();
+  const h = g.hole;
+  h.size = sizeToFit('hut'); h.R = radiusOf(h.size - 1); // just grew: the mouth is still the old width
+  put(g, 'hut', h.x, h.z);
+  const ev = run(g, 1 / 60);
+  assert.ok(!ev.some(e => e.type === 'tooBig'));
 });
 
 test('swallowing a size worth grows the hole a size, and its mouth eases wider', () => {
@@ -166,6 +184,28 @@ test('a sting: a size down with half its meter kept, a few things spat out far, 
   assert.notEqual(apple.state, 'ground');
 });
 
+test('a sting counts a goal down only by what leaves the hole: more of its kind swallowed past the goal stand in', () => {
+  const g = bare();
+  const h = g.hole;
+  g.started = true;
+  g.goals = [{ kind: 'apple', count: 2, got: 0 }, { kind: 'cupcake', count: 5, got: 0 }];
+  g.goalKinds = new Set(['apple', 'cupcake']);
+  // Six apples: two meet the goal, four more go down past it; a size-1 sting spits four.
+  for (let k = 0; k < 6; k++) put(g, 'apple', h.x, h.z);
+  run(g, 0.1);
+  assert.equal(h.size, 1);
+  assert.equal(g.goals[0].got, 2);
+  const ball = put(g, 'grump', h.x, h.z);
+  ball.home = [h.x - Math.cos(ball.id * 1.7) * 0.45, h.z - Math.sin(ball.id * 1.7) * 0.45];
+  const ouch = run(g, 1 / 60).find(e => e.type === 'ouch');
+  assert.equal(ouch.coughed.length, 4);
+  // Two apples are still inside, so the goal stays met and nothing is shown lost.
+  assert.equal(g.eaten.filter(e => e.kind === 'apple').length, 2);
+  assert.equal(g.goals[0].got, 2);
+  assert.equal(ouch.lostGoals, 0);
+  assert.deepEqual(ouch.kinds, []);
+});
+
 test('a hole with nothing left it can swallow grows by itself, so no level is left unwinnable', () => {
   const g = bare();
   g.started = true;
@@ -175,6 +215,17 @@ test('a hole with nothing left it can swallow grows by itself, so no level is le
   const ev = run(g, 2.5);
   assert.ok(ev.some(e => e.type === 'size' && e.starving));
   assert.ok(g.hole.size >= sizeToFit('bench'));
+});
+
+test('a pickup left on the board is no food: the hole still starves and grows', () => {
+  const g = bare();
+  g.started = true;
+  for (const it of g.items) it.state = 'gone';
+  g.goals = [{ kind: 'bench', count: 1, got: 0 }];
+  put(g, 'bench', g.hole.x + 3, g.hole.z - 3);
+  put(g, 'magnet', g.hole.x - 3, g.hole.z + 3);
+  const ev = run(g, 1);
+  assert.ok(ev.some(e => e.type === 'size' && e.starving));
 });
 
 test('pickups: a clock adds time, a Big Gulp widens the hole, a magnet pulls things in', () => {

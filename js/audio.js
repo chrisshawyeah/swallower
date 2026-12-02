@@ -9,7 +9,7 @@ export class Sound {
   constructor() {
     this._on = true;
     this.ctx = null;
-    this.lastGulp = 0;
+    this.lastGulp = -Infinity;
   }
 
   // Off silences everything at once, notes already playing or scheduled included: the master
@@ -38,8 +38,10 @@ export class Sound {
     if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
 
+  // A context not yet running has its clock stopped: notes made then would all sound at once when
+  // it starts, so none are made.
   tone(freq, dur, { type = 'sine', vol = 0.3, slide = 0, delay = 0 } = {}) {
-    if (!this.on || !this.ctx) return;
+    if (!this.on || this.ctx?.state !== 'running') return;
     const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -58,7 +60,7 @@ export class Sound {
 
   // A thing falls in: a short "bloop" that climbs with a run of gulps; big things thump.
   gulp(combo = 1, big = false) {
-    if (!this.ctx) return;
+    if (this.ctx?.state !== 'running') return;
     const now = this.ctx.currentTime;
     if (!big && now - this.lastGulp < GULP_GAP) return;
     this.lastGulp = now;

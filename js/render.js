@@ -35,6 +35,16 @@ function cutHole(material, hole) {
   return material;
 }
 
+// A kind with tints takes its thing's colour only on its W parts (js/models.js): the rest keep theirs.
+function tintW(material) {
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float tint;')
+      .replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('vColor.rgb *= instanceColor.rgb;', 'vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, tint);'));
+  };
+  return material;
+}
+
 // The outline: the same shape drawn again from behind, pushed out along its normals, in plum.
 function outlineMaterial(width) {
   const m = new THREE.MeshBasicMaterial({ color: OUTLINE, side: THREE.BackSide });
@@ -141,7 +151,6 @@ export class Render {
   constructor(canvas) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
     this.ramp = toonRamp();
@@ -150,6 +159,7 @@ export class Render {
     this.sun.position.set(-4, 10, 6);
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.holeU = { value: new THREE.Vector3(0, 0, 0) }; // x, z, radius
+    this.shaftU = { value: new THREE.Vector3(0, 0, 0) }; // the same at the shaft's full radius, for the floor below
     this.shadowTex = shadowTexture();
     this.level = null;
     this.camDist = 12;
@@ -161,6 +171,7 @@ export class Render {
 
   resize() {
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -189,11 +200,12 @@ export class Render {
     const lip = new THREE.Mesh(new THREE.BoxGeometry(lv.w + 0.16, 0.12, lv.d + 0.16), [sideMat, sideMat, hidden, hidden, sideMat, sideMat]);
     lip.position.y = -0.03;
     L.add(lip);
-    // A pale floor far below, so the board floats like a toy on a table.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: new THREE.Color(world.sky).lerp(new THREE.Color('#ffffff'), 0.35) }));
+    // A pale floor far below, so the board floats like a toy on a table. A big hole's shaft goes
+    // deeper than the floor, so the floor too is cut where the shaft is.
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), cutHole(new THREE.MeshBasicMaterial({ color: new THREE.Color(world.sky).lerp(new THREE.Color('#ffffff'), 0.35) }), this.shaftU));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -4;
     L.add(floor);
-    const under = new THREE.Mesh(new THREE.PlaneGeometry(lv.w + 2, lv.d + 2), new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.8 }));
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(lv.w + 2, lv.d + 2), cutHole(new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.8 }), this.shaftU));
     under.rotation.x = -Math.PI / 2; under.position.y = -3.98;
     L.add(under);
 
@@ -234,10 +246,9 @@ export class Render {
           #include <colorspace_fragment>
         }`,
     });
-    const meterGeo = new THREE.RingGeometry(1.16, 1.3, 96);
-    meterGeo.rotateX(-Math.PI / 2);
-    this.meter = new THREE.Mesh(meterGeo, meterMat);
-    this.meter.position.y = 0.015;
+    // The ring is laid flat by the mesh, not its geometry: the shader reads the ring's own x and y.
+    this.meter = new THREE.Mesh(new THREE.RingGeometry(1.16, 1.3, 96), meterMat);
+    this.meter.rotation.x = -Math.PI / 2; this.meter.position.y = 0.015;
     this.meter.renderOrder = 2;
     H.add(this.meter);
     // Two cartoon eyes peeking over the far rim: they look where the hole is going and blink.
@@ -275,6 +286,7 @@ export class Render {
       const geo = geometryFor(kind);
       const k = KINDS[kind];
       const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: this.ramp });
+      if (k.tints) tintW(mat);
       const mesh = new THREE.InstancedMesh(geo, mat, list.length);
       const width = Math.min(0.045, 0.014 + k.r * 0.022);
       const out = new THREE.InstancedMesh(geo, outlineMaterial(width), list.length);
@@ -312,6 +324,8 @@ export class Render {
         if (o.isInstancedMesh) o.dispose();
       }
     });
+    // The things' geometries are kept (js/models.js); the shadows' plane is made for each level.
+    this.shadows.geometry.dispose();
     this.scene.remove(this.level);
     this.level = null;
   }
@@ -343,6 +357,7 @@ export class Render {
     this.hole.scale.setScalar(h.R);
     this.rim.scale.set(1 + wob + pop, 1 - wob * 2 + pop * 1.5, 1 - wob + pop);
     this.holeU.value.set(h.x, h.z, h.R * 0.995);
+    this.shaftU.value.set(h.x, h.z, h.R);
     this.meterU.uProgress.value = game.meter();
     this.meterU.uFlash.value = this.flash;
     this.meter.visible = h.size < MAX_SIZE;
@@ -384,7 +399,9 @@ export class Render {
           if (it.wobble > 0 || it.pull) {
             // Too big, it rocks on the rim; drawn in, it jiggles.
             const amp = it.wobble > 0 ? it.wobble * 0.14 : 0.06;
-            tmpAx.set(-(it.z - h.z), 0, it.x - h.x).normalize();
+            tmpAx.set(-(it.z - h.z), 0, it.x - h.x);
+            if (tmpAx.lengthSq() < 1e-6) tmpAx.set(1, 0, 0);
+            tmpAx.normalize();
             tmpQ2.setFromAxisAngle(tmpAx, -Math.abs(Math.sin(this.time * 18 + it.id)) * amp);
             tmpQ.premultiply(tmpQ2);
           }
@@ -452,9 +469,13 @@ export class Render {
     const sun = new THREE.DirectionalLight('#fff6e8', 2.2); sun.position.set(-3, 6, 5); sc.add(sun);
     const geo = geometryFor(kind);
     const k = KINDS[kind];
-    const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: this.ramp, color: k.tints ? k.tints[0] : '#ffffff' });
+    // One instance, so a tinted kind is coloured as on the board: its first tint on its W parts.
+    const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: this.ramp });
+    const mesh = new THREE.InstancedMesh(geo, mat, 1);
+    if (k.tints) { tintW(mat); mesh.setColorAt(0, new THREE.Color(k.tints[0])); }
     const width = Math.min(0.045, 0.014 + k.r * 0.022) * 1.4;
-    sc.add(new THREE.Mesh(geo, mat), new THREE.Mesh(geo, outlineMaterial(width)));
+    const outline = outlineMaterial(width);
+    sc.add(mesh, new THREE.Mesh(geo, outline));
     geo.computeBoundingSphere();
     const bs = geo.boundingSphere;
     const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
@@ -479,7 +500,7 @@ export class Render {
     for (let y = 0; y < px; y++) img.data.set(buf.subarray((px - 1 - y) * px * 4, (px - y) * px * 4), y * px * 4);
     g.putImageData(img, 0, 0);
     const url = c.toDataURL();
-    rt.dispose(); mat.dispose();
+    rt.dispose(); mat.dispose(); outline.dispose(); mesh.dispose();
     this.icons.set(kind, url);
     return url;
   }

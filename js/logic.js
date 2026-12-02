@@ -73,6 +73,8 @@ export class Game {
       ...it, r: KINDS[it.kind].r, home: [it.x, it.z],
       state: 'ground', fallT: 0, ox: 0, oz: 0, wobble: 0, pull: 0,
     }));
+    // A prickle ball starts where its roll round its spot (in step) has it at the first moment.
+    for (const it of this.items) if (it.kind === 'grump') { it.x += Math.cos(it.id * 1.7) * 0.45; it.z += Math.sin(it.id * 1.7) * 0.45; }
     this.goals = lv.goals.map(g => ({ ...g, got: 0 }));
     this.goalKinds = new Set(this.goals.map(g => g.kind));
     this.ix = 0; this.iz = 0;
@@ -184,8 +186,9 @@ export class Game {
         }
         if (d < R - it.r * 0.35) this.swallow(it, ev);
       } else if (d < R + it.r * 0.5) {
-        // Too big: it rocks on the rim, and the screen says which size takes it.
-        if (it.wobble < 0.3) ev.push({ type: 'tooBig', id: it.id, kind: it.kind, size: sizeToFit(it.kind) });
+        // Too big: it rocks on the rim, and the screen says which size takes it (not while the
+        // mouth is still easing up to a size that already takes it).
+        if (it.wobble < 0.3 && sizeToFit(it.kind) > h.size) ev.push({ type: 'tooBig', id: it.id, kind: it.kind, size: sizeToFit(it.kind) });
         it.wobble = 1;
       }
       if (it.wobble > 0) it.wobble = Math.max(0, it.wobble - dt * 1.6);
@@ -198,7 +201,7 @@ export class Game {
     if (this.hungerT > 0.5) {
       this.hungerT = 0;
       if (this.started && h.size < MAX_SIZE && this.goals.some(g => g.got < g.count) &&
-          !this.items.some(q => q.state === 'ground' && !KINDS[q.kind].hazard && q.r <= FIT * radiusOf(h.size))) {
+          !this.items.some(q => q.state === 'ground' && !KINDS[q.kind].hazard && !KINDS[q.kind].pickup && q.r <= FIT * radiusOf(h.size))) {
         h.size++; h.xp = 0;
         ev.push({ type: 'size', size: h.size, starving: true });
       }
@@ -237,6 +240,7 @@ export class Game {
       this.eaten = this.eaten.filter(e => !out.includes(e));
       // They are thrown two to three hole widths out, in a ring.
       const R1 = radiusOf(h.size);
+      const lost = [];
       out.forEach((e, i) => {
         const a = (i / out.length) * Math.PI * 2 + this.t;
         const d = R1 * 4 + e.r + 0.6 + (i % 3) * R1;
@@ -251,9 +255,14 @@ export class Game {
         e.x = x; e.z = z;
         e.state = 'ground'; e.fallT = 0; e.wobble = 0; e.pull = 0; e.popT = POP_TIME;
         const g = this.goals.find(q => q.kind === e.kind);
-        if (g && e.counted) { g.got--; e.counted = false; }
+        if (g && e.counted) {
+          e.counted = false;
+          // One of its kind still inside, swallowed after the goal was met, counts in its place.
+          const spare = this.eaten.find(q => q.kind === e.kind && !q.counted);
+          if (spare) spare.counted = true; else { g.got--; lost.push(e.kind); }
+        }
       });
-      ev.push({ type: 'ouch', id: it.id, size: h.size, shrank: h.size < was, coughed: out.map(e => e.id), kinds: [...new Set(out.map(e => e.kind))], lostGoals: out.filter(e => this.goalKinds.has(e.kind)).length });
+      ev.push({ type: 'ouch', id: it.id, size: h.size, shrank: h.size < was, coughed: out.map(e => e.id), kinds: [...new Set(lost)], lostGoals: lost.length });
       return;
     }
     if (k.pickup) {

@@ -48,9 +48,10 @@ export class Fx {
     this.rings.push({ x, y, color, r0, r1, life, t: 0, width });
   }
 
-  // A big word in the middle (a run of gulps, a size up, a prickle ball).
+  // A big word in the middle (a run of gulps, a size up, a prickle ball). It takes the place of a
+  // word still showing; one already floating away finishes.
   word(text, color = '#ffffff', size = 44) {
-    this.words = this.words.filter(w => w.t < 0.3);
+    this.words = this.words.filter(w => w.t > w.life * 0.7);
     this.words.push({ text, color, size, t: 0, life: 1.1 });
   }
 
@@ -72,8 +73,6 @@ export class Fx {
     if (!this.images.has(src)) { const im = new Image(); im.src = src; this.images.set(src, im); }
     return this.images.get(src);
   }
-
-  get busy() { return this.pops.length || this.words.length || this.confetti.length || this.arrows.length || this.rings.length || this.tag || this.finger; }
 
   draw(dt) {
     const g = this.g, d = this.dpr;
@@ -138,7 +137,7 @@ export class Fx {
       const k = p.t / p.life;
       const y = p.y - 70 * Math.sqrt(k);
       const s = (p.kind === 'gold' ? 26 : 21) * Math.min(1.6, 1 + (p.n > 1 ? Math.log2(p.n) * 0.12 : 0)) * (k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - (k - 0.15) * 0.15);
-      g.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
+      g.globalAlpha = k > 0.6 ? Math.max(0, 1 - (k - 0.6) / 0.4) : 1;
       g.font = font(s);
       g.lineWidth = 5; g.strokeStyle = '#2a1a3d';
       g.strokeText(p.text, p.x, y);
@@ -152,7 +151,7 @@ export class Fx {
       w.t += dt;
       const k = w.t / w.life;
       const s = w.size * (k < 0.18 ? 0.4 + Math.sin((k / 0.18) * Math.PI * 0.75) * 0.8 : 1);
-      g.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
+      g.globalAlpha = k > 0.7 ? Math.max(0, 1 - (k - 0.7) / 0.3) : 1;
       g.font = font(s);
       const y = this.h * 0.3 - (k > 0.7 ? (k - 0.7) * 80 : 0);
       g.lineWidth = Math.max(4, s * 0.16); g.strokeStyle = '#2a1a3d';
@@ -168,7 +167,7 @@ export class Fx {
       c.vy += 1400 * dt; c.vx *= 1 - 1.2 * dt;
       c.x += c.vx * dt; c.y += c.vy * dt; c.r += c.vr * dt;
       g.save(); g.translate(c.x, c.y); g.rotate(c.r);
-      g.globalAlpha = Math.min(1, c.life * 2);
+      g.globalAlpha = Math.max(0, Math.min(1, c.life * 2));
       g.fillStyle = c.color; g.fillRect(-c.w / 2, -c.h / 2, c.w, c.h * Math.abs(Math.cos(c.r * 1.7)));
       g.restore();
     }

@@ -9,17 +9,22 @@
 //   node tools/reopen-check.mjs
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from './playwright.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 let build = 'aaa1111';
+let held = null; // while set, the server answers only once it settles
 const server = createServer(async (req, res) => {
-  let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  await held;
+  // The same guards as tools/serve.mjs: bad percent-encoding is a 400, a path out of the repo a 403.
+  let path;
+  try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); res.end(); return; }
   if (!path.startsWith('/swallower/')) { res.writeHead(404); res.end(); return; }
   path = path.slice('/swallower/'.length) || 'index.html';
+  if (!normalize(join(ROOT, path)).startsWith(ROOT)) { res.writeHead(403); res.end(); return; }
   try {
     let body = await readFile(join(ROOT, path));
     if (path === 'index.html') body = Buffer.from(String(body).replace('<meta name="build" content="dev">', `<meta name="build" content="${build}">`));
@@ -63,10 +68,14 @@ try {
 await page.mouse.move(195, 600); await page.mouse.down(); await page.mouse.move(195, 560, { steps: 5 });
 await page.waitForFunction(() => globalThis.swallower?.state === 'play');
 build = 'ccc3333';
+// The page asks for the new version the moment it comes back; the server holds its answers until
+// the touch is in, so the touch always comes first, however fast the files are read.
+let answer; held = new Promise(r => { answer = r; });
 await page.evaluate(() => { globalThis.__hide(true); globalThis.__away(40000); globalThis.__hide(false); });
 await page.waitForTimeout(300);
 // Coming back, the level waits paused for a touch; the touch means the player is playing.
 await page.mouse.up(); await page.mouse.move(195, 600); await page.mouse.down(); await page.mouse.move(195, 640, { steps: 5 });
+held = null; answer();
 await page.waitForTimeout(3000);
 if (await meta() !== 'bbb2222') fail(`reloaded mid-level to ${await meta()}`);
 else console.log('mid-level after a touch: still', await meta(), 'state', await state());

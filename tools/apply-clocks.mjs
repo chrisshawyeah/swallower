@@ -3,11 +3,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const input = readFileSync(0, 'utf8');
-const clocks = [...input.matchAll(/^level (\d+): .*-> clock (\d+)s/gm)].map(m => Number(m[2]));
+// Each clock goes to the level its line names, and every level must have one: an empty or partial
+// input (difficulty.mjs run without --suggest, or cut short) changes nothing and fails.
+const clocks = new Map([...input.matchAll(/^level (\d+): .*-> clock (\d+)s/gm)].map(m => [Number(m[1]), Number(m[2])]));
 const file = new URL('../js/levels.js', import.meta.url);
 let src = readFileSync(file, 'utf8');
-let k = 0;
-src = src.replace(/(\{\n    world: '\w+', w: [\d.]+, d: [\d.]+, time: )(\d+)/g, (all, head) => (k < clocks.length ? head + clocks[k++] : all));
-if (k !== clocks.length) throw new Error(`set ${k} clocks of ${clocks.length}`);
+let n = 0, k = 0;
+src = src.replace(/(\{\n    world: '\w+', w: [\d.]+, d: [\d.]+, time: )(\d+)/g, (all, head) => (clocks.has(++n) ? (k++, head + clocks.get(n)) : all));
+if (!n || k !== n || clocks.size !== n) throw new Error(`read ${clocks.size} clocks for ${n} levels, ${k} of them matched`);
 writeFileSync(file, src);
-console.log(`set ${k} clocks: ${clocks.join(' ')}`);
+console.log(`set ${k} clocks: ${[...clocks.keys()].sort((a, b) => a - b).map(l => clocks.get(l)).join(' ')}`);
