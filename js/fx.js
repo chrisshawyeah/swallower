@@ -4,6 +4,8 @@
 
 const FONT = '900 {s}px "Nunito", ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif';
 const font = s => FONT.replace('{s}', Math.round(s));
+// New numbers one frame may start, however many things fall in that frame.
+const POP_BURST = 6;
 
 export class Fx {
   constructor(canvas) {
@@ -34,7 +36,9 @@ export class Fx {
   pop(x, y, text, kind = 'plain') {
     const n = /^\+(\d+)$/.exec(text)?.[1];
     const last = this.pops[this.pops.length - 1];
-    if (n && last && last.n && last.t < 0.35 && Math.hypot(last.x0 - x, last.y0 - y) < 90) {
+    // Past a few new numbers in one frame (a sweep through thousands of crumbs), the rest add in.
+    const burst = (this.made = (this.made || 0) + 1) > POP_BURST;
+    if (n && last && last.n && last.t < 0.35 && (burst || Math.hypot(last.x0 - x, last.y0 - y) < 90)) {
       last.n += Number(n); last.text = `+${last.n}`; last.t = Math.min(last.t, 0.12);
       if (kind === 'gold') last.kind = 'gold';
       return;
@@ -45,6 +49,9 @@ export class Fx {
 
   // A ring that grows from (x, y) and fades: a puff where something big went in, a burst at a size up.
   ring(x, y, color, r0, r1, life = 0.4, width = 6) {
+    // One ring of a colour a frame: a frame that swallows many big things puffs once.
+    if ((this.ringsNow ||= []).includes(color)) return;
+    this.ringsNow.push(color);
     if (this.rings.length > 12) this.rings.shift();
     this.rings.push({ x, y, color, r0, r1, life, t: 0, width });
   }
@@ -86,6 +93,7 @@ export class Fx {
   }
 
   draw(dt) {
+    this.made = 0; if (this.ringsNow) this.ringsNow.length = 0;
     const g = this.g, d = this.dpr;
     g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, this.w, this.h);

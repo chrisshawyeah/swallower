@@ -324,3 +324,22 @@ test('on a board of thousands only the things in view are drawn, each where it s
   }
   assert.ok(inView > 20, `${inView} in view`);
 });
+
+test('a frame that swallows hundreds starts a few numbers and one puff, and a few sounds', () => {
+  const { fx } = fakeFx();
+  for (let i = 0; i < 300; i++) { fx.pop((i * 97) % 390, (i * 61) % 844, '+1'); fx.ring(200, 400, '#ffffff', 10, 20); }
+  fx.ring(200, 400, '#ffd23f', 10, 30); // the size up it brings still shows
+  assert.ok(fx.pops.length <= 7, `${fx.pops.length} numbers`);
+  assert.equal(fx.pops.reduce((a, p) => a + p.n, 0), 300, 'every point counted');
+  assert.deepEqual(fx.rings.map(r => r.color), ['#ffffff', '#ffd23f']);
+  fx.draw(1 / 60);
+  fx.ring(200, 400, '#ffffff', 10, 20);
+  assert.equal(fx.rings.length, 3, 'the next frame puffs again');
+  const param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const node = () => ({ gain: param(), frequency: param(), connect: x => x, disconnect() {}, start() {}, stop() {} });
+  globalThis.window.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 1; this.notes = 0; this.destination = node(); } resume() { return Promise.resolve(); } createGain() { return node(); } createOscillator() { this.notes++; return node(); } };
+  const s = new Sound();
+  s.unlock();
+  for (let i = 0; i < 50; i++) { s.gulp(i, i % 2 === 0); s.gulp(i); }
+  assert.equal(s.ctx.notes, 2, 'one thump (two notes) in the same instant');
+});
