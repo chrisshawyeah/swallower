@@ -48,6 +48,9 @@ let bestStars = String(store.get(KEY.stars) || '').split(',').map(Number).map(n 
 while (bestStars.length < LEVELS.length) bestStars.push(0);
 bestStars.length = LEVELS.length;
 let endTimer = 0, lastSecond = -1, tagHot = 0, tagText = '', tagSize = 0;
+// Crumbs are worth a fraction of a point each: their points rise as a whole "+1" once they add up
+// to one, not as a pile of "+0.15".
+let crumbPoints = 0;
 
 // ---------- sound and its button ----------
 const soundBtn = $('sound');
@@ -100,7 +103,7 @@ function start(n) {
   n = Math.max(0, Math.min(LEVELS.length - 1, n));
   if (newBuild && reloadAt(n)) return; // a level boundary: a new version loads now
   clearTimeout(endTimer);
-  tagHot = 0;
+  tagHot = 0; crumbPoints = 0;
   touch = null; keys.clear(); fingers.clear(); pinch = null; // a finger or key held from the last level does not start this one
   fx.clear();
   current = n;
@@ -307,7 +310,12 @@ function handle(events) {
       sound.gulp(e.combo, big);
       buzz.tick(big ? 0 : 70);
       render.gulp(e.value >= 4);
-      fx.pop(at.x, at.y - 10, `+${e.value}`, e.goal ? 'gold' : 'plain');
+      if (e.value >= 1) fx.pop(at.x, at.y - 10, `+${e.value}`, e.goal ? 'gold' : 'plain');
+      else if ((crumbPoints += e.value) >= 1 - 1e-9) {
+        const whole = Math.floor(crumbPoints + 1e-9);
+        crumbPoints -= whole;
+        fx.pop(at.x, at.y - 10, `+${whole}`, e.goal ? 'gold' : 'plain');
+      }
       if (e.value >= 4) { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffffff', c.r * 0.9, c.r * 1.6, 0.35, 5, true); }
       if (e.goal) bumpGoal(e.kind);
       for (const [n, w] of CHEERS) if (e.combo === n) fx.word(w, '#ffffff', 40);
