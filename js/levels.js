@@ -5,7 +5,8 @@
 // Sizes are in metres of the toy world. A thing's `r` is how wide the hole must be to take it: it
 // falls in once the hole's radius times FIT (js/logic.js) reaches `r`. `h` is how tall it stands,
 // for the drawing and for the icons. A thing's worth, what it adds to the hole's growth meter,
-// follows its footprint (valueOf in js/logic.js), or its own `worth` for a crumb.
+// follows its footprint (valueOf in js/logic.js), or its own `worth`: a sliver of an apple for a
+// crumb, several times its footprint for a big prize (Hole.io pays 50 for a big thing against 1-8).
 //
 // Each world's things and levels live in js/worlds/<world>.js; this file puts them together and
 // holds the board's helpers.
