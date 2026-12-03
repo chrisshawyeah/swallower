@@ -97,8 +97,10 @@ to about 80% at level 20, the hardest (`node tools/difficulty.mjs --suggest`).
   `node tools/difficulty.mjs --suggest | node tools/apply-clocks.mjs` sets the clocks from them.
 - `node tools/shots.mjs <dir>`: screenshots at 390x844 and 1280x800, failing on any script error.
 - `node tools/perf.mjs`: at phone size while the automated player plays, what one step of the
-  rules and one drawing cost the processor (on um690, a step is about 0.03 ms and a drawing 2 to
-  7 ms, of a 16.7 ms frame), and the triangles drawn a frame. No box here has a graphics card a
+  rules and one drawing cost the processor, and the triangles drawn a frame. On um690, level 20
+  (10,421 things) costs a frame about 3 ms of its own work at p95 with the hole at size 1 and
+  about 6 ms at size 12 (`--size 12`, the camera furthest back, about 310,000 triangles), of a
+  16.7 ms frame; a step of the rules is 0.05 to 0.2 ms. No box here has a graphics card a
   browser can use, so frames a second there only compare levels. `--bench 10000` plays a stress
   board of 10,000 crumbs; `--budget` fails a frame's own work over 8 ms, a step of the rules over
   0.2 ms, or over 1,000,000 triangles drawn.

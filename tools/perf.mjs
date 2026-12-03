@@ -1,6 +1,6 @@
 // Frame times at phone size (390x844 at 3x, as an iPhone) while the automated player plays, on a
 // few levels, in headless Chromium using the machine's graphics card when it has one.
-//   node tools/perf.mjs [--url https://...] [--levels 1,10,20] [--seconds 12] [--bench 10000] [--budget]
+//   node tools/perf.mjs [--url https://...] [--levels 1,10,20] [--seconds 12] [--size 12] [--bench 10000] [--budget]
 // Prints, per level, the graphics the browser drew with; what one step of the rules and one drawing
 // cost the processor (setting up every thing's place and the calls to the graphics), which a phone's
 // processor pays too, and their sum, a frame's own work at 60 frames a second (budget 16.7 ms); the
@@ -24,6 +24,9 @@ const BUDGET = { frameMs: 8, rulesMs: 0.2, tris: 1e6 };
 // Each board: a level, then the stress board (shown as level 20, the level it stretches).
 const boards = [...levels.map(n => ({ level: n, query: `level=${n}` })), ...(bench ? [{ level: 20, bench, query: `level=20&bench=${bench}` }] : [])];
 const seconds = Number(opt('--seconds', '12'));
+// --size 12 starts the hole at that size, as late in a level: the camera stands furthest back and
+// sees the most of the board.
+const startSize = Number(opt('--size', 0));
 const local = opt('--url') ? null : await serve();
 const base = opt('--url') || local.url;
 // The real graphics card needs a full (not headless) browser: run it under a virtual screen,
@@ -45,6 +48,7 @@ try {
 for (const { query, ...board } of boards) {
   await page.goto(`${base}?${query}&autoplay=sharp`, { waitUntil: 'load' });
   await page.waitForFunction(() => globalThis.swallower?.state === 'play', null, { timeout: 30000 });
+  if (startSize) await page.evaluate(n => { const h = globalThis.swallower.game.hole; h.size = n; h.xp = 0; }, startSize);
   const r = await page.evaluate(secs => new Promise(done => {
     const gl = document.getElementById('gl').getContext('webgl2');
     const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
