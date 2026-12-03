@@ -20,9 +20,11 @@ export const KINDS = {
   spade: { r: 0.33, h: 0.08, name: 'spade', names: 'spades', tints: ['#ff4f5e', '#2f9bff', '#ffb627', '#38c172'] },
   lifebuoy: { r: 0.38, h: 0.17, name: 'life ring', names: 'life rings' },
   icechest: { r: 0.45, h: 0.5, name: 'ice chest', names: 'ice chests', tints: ['#2f9bff', '#ff4f5e', '#38c172'] },
-  windbreak: { r: 0.95, h: 1.0, name: 'windbreak', names: 'windbreaks' },
-  rowboat: { r: 1.1, h: 0.75, name: 'rowing boat', names: 'rowing boats', tints: ['#2f9bff', '#ff4f5e', '#ffffff'] },
-  snackshack: { r: 1.65, h: 3.3, name: 'snack shack', names: 'snack shacks', star: true },
+  // The big things are worth far more than their size, so the hole stays small and slow while
+  // it sweeps the sand, and the first one swallowed is a jump.
+  windbreak: { r: 0.95, h: 1.0, worth: 600, name: 'windbreak', names: 'windbreaks' },
+  rowboat: { r: 1.1, h: 0.75, worth: 900, name: 'rowing boat', names: 'rowing boats', tints: ['#2f9bff', '#ff4f5e', '#ffffff'] },
+  snackshack: { r: 1.65, h: 3.3, worth: 2000, name: 'snack shack', names: 'snack shacks', star: true },
 };
 
 // A five-pointed star outline round (cx, cz), points `out` from its middle and inner corners `inn`,
@@ -39,7 +41,7 @@ const band = (cx, cz, r0, r1) => (x, z) => { const d = Math.hypot(x - cx, z - cz
 
 export const LEVELS = [
   {
-    world: 'beach', w: 23, d: 31, time: 60, goals: [['shell', 150], ['bucket', 45]],
+    world: 'beach', w: 23, d: 31, time: 115, goals: [['shell', 150], ['bucket', 45]],
     layout(b) {
       // The tide line along the far edge: three wavy rows of shells the sea left behind, starfish
       // below them, on a strip of shingle.
@@ -82,6 +84,12 @@ export const LEVELS = [
       b.line('surf', 10.3, -3.2, 10.3, 1.0, 4);
       b.line('lifebuoy', -10.6, -2.2, -10.6, 0.8, 3);
       b.field('sanddollar', 0.3, [-11.5, 5.0, 11.5, 15.5], (x, z) => (((x - z) % 3) + 3) % 3 < 1.2);
+      // The big things the hole grows into: a snack shack ahead of the start, windbreaks, and two
+      // rowing boats pulled up between the rock pools.
+      b.one('snackshack', 0.25, 7.25, 0);
+      b.one('windbreak', 1.75, 4.0, 0.3); b.one('windbreak', 7.25, 6.75, -0.4); b.one('windbreak', -6.25, 8.25, 0.4);
+      b.one('windbreak', 2.25, 0.9, -0.3);
+      b.one('rowboat', -7.75, -0.75, 0.2); b.one('rowboat', 5.75, -1.75, -0.2);
       b.one('grump', -1.8, 4.6); b.one('grump', 9.8, -7.8); b.one('grump', -9.6, 9.6);
       b.one('magnet', 0, 2.0); b.one('gulp', -10.6, 4.2); b.one('clock', 10.6, 5.0);
       b.scatter('shell', 22);
@@ -94,7 +102,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 24, d: 34, time: 60, goals: [['starfish', 110], ['beachball', 50]],
+    world: 'beach', w: 24, d: 34, time: 120, goals: [['starfish', 110], ['beachball', 50]],
     layout(b) {
       // The dunes: three wavy ridges across the far half, starfish along each crest, pebbles
       // heaped along it, windbreaks in the hollows and crabs scuttling between.
@@ -107,8 +115,8 @@ export const LEVELS = [
       b.field('sanddollar', 0.42, [-12, -17, 12, -4.2], (x, z) => Math.abs(z - crest(0, x) - 2) < 0.8 || Math.abs(z - crest(1, x) - 2) < 0.8);
       b.scatter('crab', 26, [-11, -16.5, 11, -4.5]);
       b.scatter('shell', 14, [-11, -16.5, 11, -4.5]);
-      // The ball court: a rectangle of beach balls, a net of buckets between two stacked cool
-      // boxes, a rack of spare balls in each half and raked sand inside.
+      // The ball court: a rectangle of beach balls, a net of buckets between two stacked ice
+      // chests, a rack of spare balls in each half and raked sand inside.
       b.line('beachball', -5, -1.5, 5, -1.5, 11);
       b.line('beachball', -5, 5.5, 5, 5.5, 11);
       b.line('beachball', -5, -0.8, -5, 4.8, 6);
@@ -131,6 +139,9 @@ export const LEVELS = [
       }
       b.arc('shell', 0, 11.5, 2.4, 11, 1, 2);
       b.line('surf', -11.2, 6.5, -11.2, 3.0, 3); b.line('surf', 11.2, 6.5, 11.2, 3.0, 3);
+      // A snack shack in the dunes and two rowing boats dragged up behind them.
+      b.one('snackshack', -3.75, -4.75, 0);
+      b.one('rowboat', 7.75, -4.25, 0.3); b.one('rowboat', -7.0, -4.25, -0.3);
       b.one('grump', -9.5, -2.6); b.one('grump', 9.0, 8.0); b.one('grump', 2.0, -3.6);
       b.one('magnet', 0, 8.5); b.one('gulp', -11.0, 15.8); b.one('clock', 11.0, -3.5);
       b.scatter('beachball', 12);
@@ -144,7 +155,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 26, d: 33, time: 65, goals: [['shell', 50], ['umbrella', 20], ['chair', 30]],
+    world: 'beach', w: 26, d: 33, time: 145, goals: [['shell', 50], ['umbrella', 20], ['chair', 30]],
     layout(b) {
       // The sunbathing rows: four rows of six umbrellas, a deck chair by each, shells washed up
       // between the rows and a towel of sand dollars under each umbrella.
@@ -165,7 +176,6 @@ export const LEVELS = [
       b.field('pebble', 0.2, [-3.0, -16.5, 3.0, -10.6], (x, z) => (((z * 2) % 2) + 2) % 2 < 1.3);
       b.stack(0, -13.6, ['rowboat', 'icechest', 'lifebuoy', 'bucket'], 0);
       b.one('rowboat', -6.2, -14.2, 0); b.one('rowboat', 6.2, -14.2, 0);
-      b.one('rowboat', -10.6, -13.4, 0.3); b.one('rowboat', 10.6, -13.4, -0.3);
       b.line('lifebuoy', -3.6, -15.8, -3.6, -11.2, 4); b.line('lifebuoy', 3.6, -15.8, 3.6, -11.2, 4);
       b.wave('shell', -10.6, 0.2, 12, -12, 12);
       b.field('pebble', 0.22, [-13, -16.5, 13, -10.2], (x, z) => Math.abs(x) > 3.2 && Math.sin(x * 1.3) > -0.3);
@@ -190,7 +200,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 26, d: 35, time: 60, goals: [['sandcastle', 22], ['surf', 25]],
+    world: 'beach', w: 26, d: 35, time: 160, goals: [['sandcastle', 22], ['surf', 25]],
     layout(b) {
       // The castle contest: nine plots, each a sandcastle in a ring of buckets and a ring of shells
       // on a bed of sand dollars, with towers of castle, ball, bucket and shell in the alleys.
@@ -215,6 +225,10 @@ export const LEVELS = [
       b.field('sanddollar', 0.28, [4.0, 0.5, 13, 12.5], band(8.8, 6.0, 3.7, 6.0));
       for (const x of [-1, 1]) { b.one('umbrella', x * 6.0, 14.2); b.one('chair', x * 7.6, 15.6, 0); b.one('chair', x * 4.4, 15.6, 0); }
       b.one('windbreak', 0, 1.2, 0);
+      // A second snack shack on the far side, three rowing boats and two windbreaks between the plots.
+      b.one('snackshack', -10.75, 5.75, 0);
+      b.one('rowboat', 2.75, 8.75, 0.2); b.one('rowboat', -4.25, 2.25, -0.2); b.one('rowboat', -7.75, 10.75, 0.4);
+      b.one('windbreak', 4.75, 2.75, 0); b.one('windbreak', -11.0, 1.75, 0.2);
       b.one('grump', -6.4, -0.6); b.one('grump', 3.2, 12.6); b.one('grump', 11.6, -11.3);
       b.one('magnet', -4.2, -8.6); b.one('gulp', 4.2, -0.6); b.one('clock', -11.6, 14.0);
       b.scatter('surf', 16);
@@ -230,7 +244,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 26, d: 37, time: 70, goals: [['hut', 2], ['beachball', 75]],
+    world: 'beach', w: 26, d: 37, time: 195, goals: [['hut', 2], ['beachball', 75]],
     layout(b) {
       // Two lifeguard posts at the far corners: a hut in a ring of life rings, a stack of rings, a
       // rowing boat and a windbreak.
@@ -260,6 +274,7 @@ export const LEVELS = [
       b.line('surf', -11.8, 9.0, -11.8, 14.0, 4); b.line('surf', 11.8, -2.4, 11.8, 1.8, 3);
       b.ring('starfish', -8.4, 12.0, 1.6, 9); b.ring('crab', 9.4, 13.6, 1.6, 9);
       b.field('pebble', 0.25, [-13, -10, 13, 18.5], (x, z) => Math.abs(x) > 2.5 && Math.sin(z * 0.8 + x * 0.25) > -0.2);
+      b.one('rowboat', 9.75, -5.25, 0.3);
       b.one('grump', -10.6, 5.4); b.one('grump', 10.0, -10.8); b.one('grump', 6.2, 16.0);
       b.one('magnet', -4.2, -12.0); b.one('gulp', 4.2, 15.0); b.one('clock', 11.6, 16.6);
       b.scatter('beachball', 39);
