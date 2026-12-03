@@ -323,6 +323,20 @@ test('on a board of thousands only the things in view are drawn, each where it s
     else if (seen) { inView++; assert.ok(drawn.has(key(it.x, it.z)), `crumb ${it.id} in view not drawn`); }
   }
   assert.ok(inView > 20, `${inView} in view`);
+  // Stopped, the camera comes to rest and the crumbs still falling in are written where they are
+  // drawn: what is drawn then is what filling the meshes afresh draws.
+  let patched = 0;
+  const patch = r.patch;
+  r.patch = function () { patched++; return patch.call(this); };
+  for (let f = 0; f < 60; f++) { game.input(0, 0); game.step(1 / 60); drawn = frame(); }
+  assert.ok(patched > 20, `${patched} frames written in place`);
+  const shadows = () => Array.from({ length: r.shadows.count }, (_, i) => (r.shadows.getMatrixAt(i, m), m.elements[0] ? key(m.elements[12], m.elements[14]) : null)).filter(Boolean).sort();
+  const before = shadows();
+  drawn.delete(key(0, 0)); // a thing gone since the last fill: nothing, at the middle
+  r.full = true;
+  const again = frame();
+  assert.deepEqual([...drawn].sort(), [...again].sort());
+  assert.deepEqual(before, shadows());
 });
 
 test('a frame that swallows hundreds starts a few numbers and one puff, and a few sounds', () => {

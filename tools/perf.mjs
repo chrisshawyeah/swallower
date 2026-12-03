@@ -9,8 +9,10 @@
 // only compares levels with each other.
 // --bench 10000 also plays the stress board of js/bench.js with that many crumbs (the page's
 // ?bench=, which only this tool uses); given without --levels, it plays only that board.
-// --budget exits 1 when, on any board, a frame's own work is over 8 ms at p95, a step of the rules
-// over 0.2 ms at p95, or a frame draws over 1,000,000 triangles.
+// --budget exits 1 when, on any board, a frame's own work is over 8 ms at p95, the rules' step alone
+// (rulesMs, without the page's sounds and numbers after it) over 0.2 ms at p95, or a frame draws over
+// 1,000,000 triangles. The browser's clock counts in tenths of a millisecond, so a step's time is the
+// mean of a frame's steps, and only coarse.
 import { serve } from './serve.mjs';
 import { chromium } from './playwright.mjs';
 
@@ -18,7 +20,7 @@ const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : d; };
 const bench = Number(opt('--bench', 0));
 const levels = opt('--levels', bench ? '' : '1,10,20').split(',').filter(Boolean).map(Number);
-const BUDGET = { frameMs: 8, stepMs: 0.2, tris: 1e6 };
+const BUDGET = { frameMs: 8, rulesMs: 0.2, tris: 1e6 };
 // Each board: a level, then the stress board (shown as level 20, the level it stretches).
 const boards = [...levels.map(n => ({ level: n, query: `level=${n}` })), ...(bench ? [{ level: 20, bench, query: `level=20&bench=${bench}` }] : [])];
 const seconds = Number(opt('--seconds', '12'));
@@ -63,7 +65,7 @@ for (const { query, ...board } of boards) {
         // At 60 frames a second a frame runs one step of the rules and one drawing.
         const at60 = { p50: +(pick(c.step, 0.5) + pick(c.draw, 0.5)).toFixed(2), p95: +(pick(c.step, 0.95) + pick(c.draw, 0.95)).toFixed(2) };
         const tris = c.tris.slice(-k);
-        done({ gpu, frameOwnMs: { p50: pick(c.frame, 0.5), p95: pick(c.frame, 0.95) }, trisDrawn: { p95: pick(tris, 0.95), max: Math.max(0, ...tris) }, stepMs: { p50: pick(c.step, 0.5), p95: pick(c.step, 0.95) }, drawMs: { p50: pick(c.draw, 0.5), p95: pick(c.draw, 0.95) }, frameWorkAt60fpsMs: at60, frames: gaps.length, fps: +(1000 / mean).toFixed(1), meanMs: +mean.toFixed(1), p95Ms: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), over33: gaps.filter(g => g > 33.4).length, things: globalThis.swallower.game.items.length, size: globalThis.swallower.game.hole.size });
+        done({ gpu, frameOwnMs: { p50: pick(c.frame, 0.5), p95: pick(c.frame, 0.95) }, trisDrawn: { p95: pick(tris, 0.95), max: Math.max(0, ...tris) }, rulesMs: { p50: pick(c.rules, 0.5), p95: pick(c.rules, 0.95) }, stepMs: { p50: pick(c.step, 0.5), p95: pick(c.step, 0.95) }, drawMs: { p50: pick(c.draw, 0.5), p95: pick(c.draw, 0.95) }, frameWorkAt60fpsMs: at60, frames: gaps.length, fps: +(1000 / mean).toFixed(1), meanMs: +mean.toFixed(1), p95Ms: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), over33: gaps.filter(g => g > 33.4).length, things: globalThis.swallower.game.items.length, size: globalThis.swallower.game.hole.size });
       }
     };
     requestAnimationFrame(now => { last = now; end = now + secs * 1000; requestAnimationFrame(tick); });
@@ -80,7 +82,7 @@ if (errors.length) { console.log('ERRORS: ' + errors.join(' | ')); process.exitC
 if (args.includes('--budget')) {
   const over = rows.flatMap(r => [
     r.frameOwnMs.p95 > BUDGET.frameMs && `frame ${r.frameOwnMs.p95} ms at p95 (budget ${BUDGET.frameMs})`,
-    r.stepMs.p95 > BUDGET.stepMs && `rules ${r.stepMs.p95} ms a step at p95 (budget ${BUDGET.stepMs})`,
+    r.rulesMs.p95 > BUDGET.rulesMs && `rules ${r.rulesMs.p95} ms a step at p95 (budget ${BUDGET.rulesMs})`,
     r.trisDrawn.max > BUDGET.tris && `${r.trisDrawn.max} triangles in a frame (budget ${BUDGET.tris})`,
   ].filter(Boolean).map(m => `level ${r.level}${r.bench ? ` bench ${r.bench}` : ''}: ${m}`));
   if (!rows.length) over.push('no board measured');

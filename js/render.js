@@ -199,12 +199,14 @@ function tileBox(T, t) {
   T.box[t].min.set(i ? T.x0 + i * TILE - p : -far, -3, j ? T.z0 + j * TILE - p : -far);
   T.box[t].max.set(i < T.nx - 1 ? T.x0 + (i + 1) * TILE + p : far, T.top[t], j < T.nz - 1 ? T.z0 + (j + 1) * TILE + p : far);
 }
-// Send only the first `len` numbers of an instance list to the graphics card.
-function upload(attr, len) {
+// Send only the numbers `from` up to `to` of an instance list to the graphics card.
+function upload(attr, to, from = 0) {
   attr.clearUpdateRanges();
-  attr.addUpdateRange(0, len);
+  attr.addUpdateRange(from, to - from);
   attr.needsUpdate = true;
 }
+// A thing has a blob shadow under it while it stands on the ground (not on another thing).
+const casts = it => it.on == null && (it.state === 'ground' || (it.state === 'falling' && it.fallT <= 0));
 
 export class Render {
   constructor(canvas) {
@@ -378,7 +380,9 @@ export class Render {
       // How far the model reaches from its spot, sideways and up (a little more for a sway or a bob).
       const { center: c, radius } = geo.boundingSphere;
       const K = {
-        mesh, out, list, k, cols, mats: new Float32Array(list.length * 16), dirty: true,
+        mesh, out, list, k, cols, mats: new Float32Array(list.length * 16), refill: true, fresh: false, lo: Infinity, hi: -1,
+        // Where each thing is in the mesh (-1: not drawn), and its shadow in the shadows' mesh.
+        at: new Int32Array(list.length).fill(-1), shAt: new Int32Array(list.length).fill(-1),
         reach: (Math.hypot(c.x, c.z) + radius) * 1.15 + 0.05, top: (c.y + radius) * 1.15 + 0.2,
         tiles: [], used: [], tileOf: new Int32Array(list.length).fill(-1), stamp: new Uint32Array(list.length),
       };
@@ -403,7 +407,8 @@ export class Render {
     // Every thing's place now, in its square of the board; the camera as it is when the frame is
     // drawn picks the squares in view (the scene's onBeforeRender comes after the camera has moved).
     for (const K of this.kinds.values()) for (const it of K.list) this.place(K, it, 0, game.hole);
-    this.shadowsStale = true;
+    // The things placed since the last drawing, and those of them that moved (for the shadows).
+    this.touched = []; this.shTouched = []; this.full = true;
     this.scene.onBeforeRender = (renderer, scene, camera) => this.showThings(camera);
     this.camDist = this.wantDist(game.hole.R, 1);
     this.camAt.set(game.hole.x, 0, game.hole.z);
@@ -518,12 +523,14 @@ export class Render {
       if (!K || K.list[it.slot] !== it || K.stamp[it.slot] === f) return; // put on the board after load
       K.stamp[it.slot] = f;
       this.place(K, it, dt, h);
-      if (changed) this.shadowsStale = true;
+      this.touched.push(it);
+      if (changed) this.shTouched.push(it);
     };
     if (!dt || !game.falling || !game.stirredLog) {
       for (const K of this.kinds.values()) for (const it of K.list) visit(it, true);
       if (game.stirredLog) game.stirredLog.length = 0;
       this.settling = [];
+      this.touched.length = this.shTouched.length = 0; this.full = true;
       return;
     }
     const now = [...game.falling];
@@ -584,12 +591,11 @@ export class Render {
     tmpP.set(it.x, y, it.z);
     tmpS.setScalar(sc);
     tmpM.compose(tmpP, tmpQ, tmpS).toArray(K.mats, it.slot * 16);
-    K.dirty = true;
-    // A thing that moved onto another square of the board goes with it; the square's box grows to
-    // hold it if need be.
+    // A thing that moved onto another square of the board goes with it (and its kind's mesh is
+    // filled again); the square's box grows to hold it if need be.
     const T = this.tiles, t = tileAt(T, it.x, it.z), was = K.tileOf[it.slot];
     if (t !== was) {
-      if (was >= 0) { const l = K.tiles[was], i = l.indexOf(it.slot); l[i] = l[l.length - 1]; l.pop(); }
+      if (was >= 0) { const l = K.tiles[was], i = l.indexOf(it.slot); l[i] = l[l.length - 1]; l.pop(); K.refill = true; }
       if (!K.tiles[t]) { K.tiles[t] = []; K.used.push(t); }
       K.tiles[t].push(it.slot);
       K.tileOf[it.slot] = t;
@@ -602,58 +608,99 @@ export class Render {
   }
 
   // Just before the frame is drawn: the squares of the board in the camera's view, and into each
-  // kind's mesh the things in them, when that or the things changed. The blob shadows likewise.
+  // kind's mesh the things in them. When the view is as it was, only the things placed since the
+  // last drawing are written, each where it is in the mesh (a kind whose thing changed square is
+  // filled again). The blob shadows likewise.
   showThings(camera) {
     const T = this.tiles;
     if (!T || !this.level) return;
     frustum.setFromProjectionMatrix(tmpM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    let moved = false;
+    let moved = this.full;
     for (let t = 0; t < T.n; t++) {
       const v = T.top[t] > 0 && frustum.intersectsBox(T.box[t]) ? 1 : 0;
       if (v !== T.seen[t]) { T.seen[t] = v; moved = true; }
     }
-    for (const K of this.kinds.values()) if (moved || K.dirty) this.fill(K);
-    if (moved || this.shadowsStale) this.fillShadows();
+    for (const K of this.kinds.values()) if (moved || K.refill) this.fill(K);
+    if (moved) this.fillShadows(); else this.patch();
+    for (const K of this.kinds.values()) K.fresh = false;
+    this.touched.length = this.shTouched.length = 0; this.full = false;
   }
 
   fill(K) {
-    const { mesh, out, list, mats, cols, tiles } = K, seen = this.tiles.seen;
+    const { mesh, out, list, mats, cols, tiles, at } = K, seen = this.tiles.seen;
     const m = mesh.instanceMatrix.array, c = cols && mesh.instanceColor.array;
     let n = 0;
+    at.fill(-1);
     for (const t of K.used) {
       if (!seen[t]) continue;
       for (const s of tiles[t]) {
         if (list[s].state === 'gone') continue;
         for (let j = 0, a = s * 16, b = n * 16; j < 16; j++) m[b + j] = mats[a + j];
         if (c) for (let j = 0, a = s * 3, b = n * 3; j < 3; j++) c[b + j] = cols[a + j];
-        n++;
+        at[s] = n++;
       }
     }
     mesh.count = n; mesh.visible = n > 0;
     if (out) { out.count = n; out.visible = n > 0; }
     if (n) { upload(mesh.instanceMatrix, n * 16); if (c) upload(mesh.instanceColor, n * 3); }
-    K.dirty = false;
+    K.refill = false; K.fresh = true;
+  }
+
+  // The things placed since the last drawing, written where they are drawn: a thing gone (or a
+  // shadow no longer under one) becomes nothing there until the next fill. A thing in view that
+  // now needs a shadow it had not got fills the shadows again.
+  patch() {
+    for (const it of this.touched) {
+      const K = this.kinds.get(it.kind), i = K.at[it.slot];
+      if (K.fresh || i < 0) continue;
+      const m = K.mesh.instanceMatrix.array, b = i * 16;
+      if (it.state === 'gone') m.fill(0, b, b + 16);
+      else for (let j = 0, a = it.slot * 16; j < 16; j++) m[b + j] = K.mats[a + j];
+      K.lo = Math.min(K.lo, i); K.hi = Math.max(K.hi, i);
+    }
+    for (const K of this.kinds.values()) {
+      if (K.hi >= K.lo) upload(K.mesh.instanceMatrix, (K.hi + 1) * 16, K.lo * 16);
+      K.lo = Infinity; K.hi = -1;
+    }
+    const seen = this.tiles.seen;
+    let lo = Infinity, hi = -1;
+    for (const it of this.shTouched) {
+      const K = this.kinds.get(it.kind), i = K.shAt[it.slot], has = casts(it);
+      if (i < 0) {
+        if (has && seen[K.tileOf[it.slot]]) return this.fillShadows();
+        continue;
+      }
+      this.shadowAt(it, i, has);
+      lo = Math.min(lo, i); hi = Math.max(hi, i);
+    }
+    if (hi >= lo) upload(this.shadows.instanceMatrix, (hi + 1) * 16, lo * 16);
   }
 
   // A blob under each thing in view standing on the ground (not on another thing).
   fillShadows() {
-    const seen = this.tiles.seen, m = this.shadows.instanceMatrix.array;
+    const seen = this.tiles.seen;
     let n = 0;
     for (const K of this.kinds.values()) {
+      K.shAt.fill(-1);
       for (const t of K.used) {
         if (!seen[t]) continue;
         for (const s of K.tiles[t]) {
           const it = K.list[s];
-          if (it.on != null || !(it.state === 'ground' || (it.state === 'falling' && it.fallT <= 0))) continue;
-          const b = n++ * 16, w = it.r * 2.5;
-          m.fill(0, b, b + 16);
-          m[b] = w; m[b + 5] = 1; m[b + 10] = w; m[b + 12] = it.x; m[b + 13] = 0.01; m[b + 14] = it.z; m[b + 15] = 1;
+          if (!casts(it)) continue;
+          this.shadowAt(it, n, true);
+          K.shAt[s] = n++;
         }
       }
     }
     this.shadows.count = n; this.shadows.visible = n > 0;
     if (n) upload(this.shadows.instanceMatrix, n * 16);
-    this.shadowsStale = false;
+  }
+
+  // The shadow at `i` in the shadows' mesh: under `it`, or (`has` false) nothing.
+  shadowAt(it, i, has) {
+    const m = this.shadows.instanceMatrix.array, b = i * 16, w = it.r * 2.5;
+    m.fill(0, b, b + 16);
+    if (has) { m[b] = w; m[b + 5] = 1; m[b + 10] = w; m[b + 12] = it.x; m[b + 13] = 0.01; m[b + 14] = it.z; m[b + 15] = 1; }
   }
 
   // Where a thing is drawn now (its kept place, tilt and size), for the checks.

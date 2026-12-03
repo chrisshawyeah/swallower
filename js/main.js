@@ -209,18 +209,18 @@ function fingerInput() {
 // ---------- the loop ----------
 let last = performance.now(), acc = 0, warmTick = 0, warmNext = 0;
 // What each frame's own work cost, the last 600 frames, for the frame-time check (tools/perf.mjs):
-// the whole frame, one step of the rules (a slow frame runs several), the drawing (setting up
-// every thing's place, and the calls to the graphics), and the triangles the graphics drew (shadows
-// included).
-const cost = { frame: new Float32Array(600), step: new Float32Array(600), draw: new Float32Array(600), tris: new Float32Array(600), n: 0 };
-let stepMs = 0, drawMs = 0, drawnTris = 0;
+// the whole frame, one step of the rules with the page's answer to it (sounds, numbers; a slow frame
+// runs several), the rules' step alone, the drawing (setting up every thing's place, and the calls to
+// the graphics), and the triangles the graphics drew (shadows included).
+const cost = { frame: new Float32Array(600), step: new Float32Array(600), rules: new Float32Array(600), draw: new Float32Array(600), tris: new Float32Array(600), n: 0 };
+let stepMs = 0, rulesMs = 0, drawMs = 0, drawnTris = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const t0 = performance.now();
-  stepMs = 0; drawMs = 0; drawnTris = 0;
+  stepMs = 0; rulesMs = 0; drawMs = 0; drawnTris = 0;
   work(now);
   const i = cost.n++ % 600;
-  cost.frame[i] = performance.now() - t0; cost.step[i] = stepMs; cost.draw[i] = drawMs; cost.tris[i] = drawnTris;
+  cost.frame[i] = performance.now() - t0; cost.step[i] = stepMs; cost.rules[i] = rulesMs; cost.draw[i] = drawMs; cost.tris[i] = drawnTris;
 }
 function work(now) {
   // A late frame (a busy phone, a slow browser) catches the rules up to the clock, up to a tenth of
@@ -236,10 +236,11 @@ function work(now) {
   acc += dt;
   let steps = 0;
   const t1 = performance.now();
-  while (acc >= STEP && steps < 8) { handle(game.step(STEP)); acc -= STEP; steps++; }
+  while (acc >= STEP && steps < 8) { const r = performance.now(), ev = game.step(STEP); rulesMs += performance.now() - r; handle(ev); acc -= STEP; steps++; }
   if (steps === 8) acc = 0;
   const t2 = performance.now();
   stepMs = steps ? (t2 - t1) / steps : 0;
+  rulesMs = steps ? rulesMs / steps : 0;
   render.update(dt, game);
   drawnTris = render.renderer?.info.render.triangles ?? 0; // (the page checks' stand-in draws nothing)
   overlay(dt);
@@ -557,6 +558,6 @@ globalThis.swallower = {
   get waiting() { return newBuild; }, // a new version fetched and waiting for a safe moment to load
   start,
   // Oldest first: once the ring has wrapped, the oldest frame is at slot n % 600.
-  frameCost() { const k = Math.min(cost.n, 600), at = cost.n - k, read = a => Array.from({ length: k }, (_, j) => a[(at + j) % 600]); return { frame: read(cost.frame), step: read(cost.step), draw: read(cost.draw), tris: read(cost.tris) }; },
+  frameCost() { const k = Math.min(cost.n, 600), at = cost.n - k, read = a => Array.from({ length: k }, (_, j) => a[(at + j) % 600]); return { frame: read(cost.frame), step: read(cost.step), rules: read(cost.rules), draw: read(cost.draw), tris: read(cost.tris) }; },
   get held() { return game ? { level: current + 1, things: game.items.length, size: game.hole.size } : null; },
 };
