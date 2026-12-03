@@ -226,7 +226,7 @@ test('a thing rocking right over the hole\'s middle tilts without squashing', ()
   r.time = (Math.PI / 2 - it.id) / 18; // the rock at its widest
   r.update(0, game);
   const m = new THREE.Matrix4();
-  r.kinds.get(it.kind).mesh.getMatrixAt(it.slot, m);
+  r.matrixOf(it, m);
   const s = new THREE.Vector3().setFromMatrixScale(m);
   for (const v of [s.x, s.y, s.z]) assert.ok(Math.abs(v - 1) < 1e-6, `scale ${s.toArray()}`);
 });
@@ -291,4 +291,69 @@ test('a big hole hanging over the board\'s corner is cut at the edge: shaft pres
     const p = eye.getWorldPosition(new THREE.Vector3());
     assert.ok(p.z - 0.27 * h.R >= -game.d / 2 - 1e-6 && p.x + 0.27 * h.R <= game.w / 2, `eye at ${p.x.toFixed(2)},${p.z.toFixed(2)}`);
   }
+});
+
+test('on a board of thousands only the things in view are drawn, each where it stands, gone ones not at all', async () => {
+  const { benchGame } = await import('../js/bench.js');
+  const { r } = fakeRender();
+  const game = benchGame(3000);
+  r.load(game);
+  const crumbs = r.kinds.get(game.items.at(-1).kind);
+  assert.equal(crumbs.out, null, 'a crumb has no outline');
+  const m = new THREE.Matrix4(), p = new THREE.Vector3();
+  const key = (x, z) => `${x.toFixed(3)},${z.toFixed(3)}`;
+  const frame = () => {
+    r.update(1 / 60, game);
+    r.camera.updateMatrixWorld();
+    r.showThings(r.camera); // what the scene does just before it is drawn
+    const drawn = new Set();
+    for (let i = 0; i < crumbs.mesh.count; i++) { crumbs.mesh.getMatrixAt(i, m); drawn.add(key(m.elements[12], m.elements[14])); }
+    return drawn;
+  };
+  let drawn = frame();
+  assert.ok(crumbs.mesh.count > 0 && crumbs.mesh.count < crumbs.list.length / 2, `${crumbs.mesh.count} of ${crumbs.list.length} drawn`);
+  // The hole runs up the board for three seconds, swallowing crumbs as it goes.
+  for (let f = 0; f < 180; f++) { game.input(0.3, -1); game.step(1 / 60); drawn = frame(); }
+  assert.ok(game.swallowed > 5, `${game.swallowed} swallowed`);
+  let inView = 0;
+  for (const it of crumbs.list) {
+    p.set(it.x, 0, it.z).project(r.camera);
+    const seen = Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1;
+    if (it.state === 'gone') assert.ok(!drawn.has(key(it.x, it.z)), `gone crumb ${it.id} still drawn`);
+    else if (seen) { inView++; assert.ok(drawn.has(key(it.x, it.z)), `crumb ${it.id} in view not drawn`); }
+  }
+  assert.ok(inView > 20, `${inView} in view`);
+  // Stopped, the camera comes to rest and the crumbs still falling in are written where they are
+  // drawn: what is drawn then is what filling the meshes afresh draws.
+  let patched = 0;
+  const patch = r.patch;
+  r.patch = function () { patched++; return patch.call(this); };
+  for (let f = 0; f < 60; f++) { game.input(0, 0); game.step(1 / 60); drawn = frame(); }
+  assert.ok(patched > 20, `${patched} frames written in place`);
+  const shadows = () => Array.from({ length: r.shadows.count }, (_, i) => (r.shadows.getMatrixAt(i, m), m.elements[0] ? key(m.elements[12], m.elements[14]) : null)).filter(Boolean).sort();
+  const before = shadows();
+  drawn.delete(key(0, 0)); // a thing gone since the last fill: nothing, at the middle
+  r.full = true;
+  const again = frame();
+  assert.deepEqual([...drawn].sort(), [...again].sort());
+  assert.deepEqual(before, shadows());
+});
+
+test('a frame that swallows hundreds starts a few numbers and one puff, and a few sounds', () => {
+  const { fx } = fakeFx();
+  for (let i = 0; i < 300; i++) { fx.pop((i * 97) % 390, (i * 61) % 844, '+1'); fx.ring(200, 400, '#ffffff', 10, 20); }
+  fx.ring(200, 400, '#ffd23f', 10, 30); // the size up it brings still shows
+  assert.ok(fx.pops.length <= 7, `${fx.pops.length} numbers`);
+  assert.equal(fx.pops.reduce((a, p) => a + p.n, 0), 300, 'every point counted');
+  assert.deepEqual(fx.rings.map(r => r.color), ['#ffffff', '#ffd23f']);
+  fx.draw(1 / 60);
+  fx.ring(200, 400, '#ffffff', 10, 20);
+  assert.equal(fx.rings.length, 3, 'the next frame puffs again');
+  const param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const node = () => ({ gain: param(), frequency: param(), connect: x => x, disconnect() {}, start() {}, stop() {} });
+  globalThis.window.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 1; this.notes = 0; this.destination = node(); } resume() { return Promise.resolve(); } createGain() { return node(); } createOscillator() { this.notes++; return node(); } };
+  const s = new Sound();
+  s.unlock();
+  for (let i = 0; i < 50; i++) { s.gulp(i, i % 2 === 0); s.gulp(i); }
+  assert.equal(s.ctx.notes, 2, 'one thump (two notes) in the same instant');
 });

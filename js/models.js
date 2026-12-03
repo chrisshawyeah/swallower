@@ -72,6 +72,8 @@ const BUILD = {
   ...toys(helpers),
   ...beach(helpers),
   ...farm(helpers),
+  // The speed checks' stand-in crumb (js/bench.js): a six-sided pebble, 24 triangles.
+  benchcrumb: s => s.add(C(0.06, 0.07, 0.05, 6), '#c9a27a', [0, 0.025, 0]),
   // ---------- On every board ----------
   grump: s => {
     s.add(S(0.21, 18, 14), '#8a4bd8', [0, 0.25, 0]);

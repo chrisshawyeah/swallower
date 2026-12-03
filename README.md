@@ -88,8 +88,12 @@ to about 80% at level 20, the hardest (`node tools/difficulty.mjs --suggest`).
 - `node tools/shots.mjs <dir>`: screenshots at 390x844 and 1280x800, failing on any script error.
 - `node tools/perf.mjs`: at phone size while the automated player plays, what one step of the
   rules and one drawing cost the processor (on um690, a step is about 0.03 ms and a drawing 2 to
-  7 ms, of a 16.7 ms frame). No box here has a graphics card a browser can use, so frames a
-  second there only compare levels.
+  7 ms, of a 16.7 ms frame), and the triangles drawn a frame. No box here has a graphics card a
+  browser can use, so frames a second there only compare levels. `--bench 10000` plays a stress
+  board of 10,000 crumbs; `--budget` fails a frame's own work over 8 ms, a step of the rules over
+  0.2 ms, or over 1,000,000 triangles drawn.
+- `node tools/bench.mjs`: how fast the rules and the automated player run on a board of 10,000
+  things, step by step and whole games.
 - `node tools/reopen-check.mjs`: the page loads a new version when reopened, at once if untouched,
   else at the level's end.
 - `bash tools/test-remote.sh`: the tests on um690, from an exact copy of this checkout.
