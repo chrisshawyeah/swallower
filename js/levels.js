@@ -14,6 +14,14 @@ import * as toys from './worlds/toys.js';
 import * as beach from './worlds/beach.js';
 import * as farm from './worlds/farm.js';
 
+// Each world names its own kinds: one name used twice would quietly lose a kind.
+{
+  const seen = new Set(['grump', 'gulp', 'clock', 'magnet']);
+  for (const w of [park, toys, beach, farm]) for (const k of Object.keys(w.KINDS)) {
+    if (seen.has(k)) throw new Error(`The kind ${k} is named twice`);
+    seen.add(k);
+  }
+}
 export const KINDS = {
   ...park.KINDS,
   ...toys.KINDS,
