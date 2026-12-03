@@ -19,7 +19,8 @@ test('every kind has a model', () => {
   // The shared models are in js/models.js, each world's in js/worlds/<world>-models.js.
   const files = ['models.js', ...readdirSync(new URL('../js/worlds/', import.meta.url)).filter(f => f.endsWith('-models.js')).map(f => `worlds/${f}`)];
   const src = files.map(f => readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8')).join('\n');
-  for (const kind of Object.keys(KINDS)) assert.match(src, new RegExp(`\\n  ${kind}: s =>`), kind);
+  // A world's file may build its models inside a function, so a model may sit deeper in.
+  for (const kind of Object.keys(KINDS)) assert.match(src, new RegExp(`\\n {2,}${kind}: s =>`), kind);
 });
 
 test('every thing stands on its board, apart from the others, and every shape placed whole', () => {
