@@ -241,7 +241,7 @@ function work(now) {
   const t2 = performance.now();
   stepMs = steps ? (t2 - t1) / steps : 0;
   render.update(dt, game);
-  drawnTris = render.renderer.info.render.triangles;
+  drawnTris = render.renderer?.info.render.triangles ?? 0; // (the page checks' stand-in draws nothing)
   overlay(dt);
   drawMs = performance.now() - t2;
   // While nobody is playing (the opening card, a card between levels), the level page's pictures
