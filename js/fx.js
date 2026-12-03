@@ -1,6 +1,7 @@
 // The flat layer over the board: "+1" pops where things fall in, cheer words for a run of gulps,
 // confetti for a win, arrows at the screen's edge pointing to goal things out of sight, the hole's
-// "Size N" tag, and the faint ring and dot under the finger.
+// "Size N" tag, rings that ride with the hole, a sting's seconds flying to the clock, and the faint
+// ring and dot under the finger.
 
 const FONT = '900 {s}px "Nunito", ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif';
 const font = s => FONT.replace('{s}', Math.round(s));
@@ -14,6 +15,7 @@ export class Fx {
     this.confetti = [];
     this.arrows = [];
     this.rings = [];
+    this.hole = null; // the hole on the screen ({ x, y, r }), set each frame by js/main.js
     this.tag = null;
     this.finger = null;
     this.resize();
@@ -30,8 +32,10 @@ export class Fx {
 
   // A number rising from where a thing went in; goal things in gold. Numbers that come close
   // together in time and place add up into one ("+6"), rather than piling into "+1+1+1".
-  // `kind` is 'gold', 'plain' or 'bad' (a loss, in purple).
-  pop(x, y, text, kind = 'plain') {
+  // `kind` is 'gold', 'plain' or 'bad' (a loss, in purple). With `to` ({ x, y, life }) it flies
+  // there instead, over `life` seconds (a sting's seconds, off to the clock), and lands with a ring.
+  pop(x, y, text, kind = 'plain', to = null) {
+    if (to) { this.pops.push({ x, y, x0: x, y0: y, text, n: 0, kind, t: 0, life: to.life, to }); return; }
     const n = /^\+(\d+)$/.exec(text)?.[1];
     const last = this.pops[this.pops.length - 1];
     if (n && last && last.n && last.t < 0.35 && Math.hypot(last.x0 - x, last.y0 - y) < 90) {
@@ -44,16 +48,17 @@ export class Fx {
   }
 
   // A ring that grows from (x, y) and fades: a puff where something big went in, a burst at a size up.
-  ring(x, y, color, r0, r1, life = 0.4, width = 6) {
+  // `onHole` keeps it on the hole as the hole moves (and in step with its size on the screen).
+  ring(x, y, color, r0, r1, life = 0.4, width = 6, onHole = false) {
     if (this.rings.length > 12) this.rings.shift();
-    this.rings.push({ x, y, color, r0, r1, life, t: 0, width });
+    this.rings.push({ x, y, color, r0, r1, life, t: 0, width, at: onHole && this.hole?.r > 0 ? this.hole.r : 0 });
   }
 
   // A big word in the middle (a run of gulps, a size up, a prickle ball). It takes the place of a
   // word still showing; one already floating away finishes.
-  word(text, color = '#ffffff', size = 44) {
+  word(text, color = '#ffffff', size = 44, life = 1.1) {
     this.words = this.words.filter(w => w.t > w.life * 0.7);
-    this.words.push({ text, color, size, t: 0, life: 1.1 });
+    this.words.push({ text, color, size, t: 0, life });
   }
 
   party() {
@@ -115,9 +120,10 @@ export class Fx {
     for (const r of this.rings) {
       r.t += dt;
       const k = Math.min(1, r.t / r.life), e = 1 - (1 - k) ** 3;
+      const h = r.at && this.hole, s = h ? h.r / r.at : 1, rad = (r.r0 + (r.r1 - r.r0) * e) * s;
       g.globalAlpha = 1 - k;
       g.strokeStyle = r.color; g.lineWidth = r.width * (1 - k * 0.6);
-      g.beginPath(); g.ellipse(r.x, r.y, r.r0 + (r.r1 - r.r0) * e, (r.r0 + (r.r1 - r.r0) * e) * 0.8, 0, 0, 7); g.stroke();
+      g.beginPath(); g.ellipse(h ? h.x : r.x, h ? h.y : r.y, rad, rad * 0.8, 0, 0, 7); g.stroke();
     }
     g.globalAlpha = 1;
     this.rings = this.rings.filter(r => r.t < r.life);
@@ -147,6 +153,16 @@ export class Fx {
     for (const p of this.pops) {
       p.t += dt;
       const k = p.t / p.life;
+      if (p.to) {
+        // Flying: a hop up out of the hole, then on to where it goes, a little smaller as it lands.
+        const e = Math.min(1, k) ** 2 * (3 - 2 * Math.min(1, k)), x = p.x0 + (p.to.x - p.x0) * e;
+        const y = p.y0 + (p.to.y - p.y0) * e - Math.sin(Math.PI * Math.min(1, k)) * 36;
+        g.globalAlpha = 1; g.font = font(24 * (k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - k * 0.35));
+        g.lineWidth = 5; g.strokeStyle = '#2a1a3d'; g.strokeText(p.text, x, y);
+        g.fillStyle = '#c58cff'; g.fillText(p.text, x, y);
+        if (k >= 1) this.ring(p.to.x, p.to.y, '#c58cff', 12, 36, 0.35, 5);
+        continue;
+      }
       const y = p.y - 70 * Math.sqrt(k);
       const s = (p.kind === 'gold' ? 26 : 21) * Math.min(1.6, 1 + (p.n > 1 ? Math.log2(p.n) * 0.12 : 0)) * (k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - (k - 0.15) * 0.15);
       g.globalAlpha = k > 0.6 ? Math.max(0, 1 - (k - 0.6) / 0.4) : 1;

@@ -6,8 +6,7 @@ import { KINDS, WORLDS, rng } from './levels.js';
 import { geometryFor } from './models.js';
 import { FALL_TIME, MAX_SIZE } from './logic.js';
 
-const PITCH = THREE.MathUtils.degToRad(56); // the camera looks down this steeply
-const FOV = 38;
+import { PITCH, FOV, camDist, moving } from './camera.js'; // how the camera looks down, and how far back it stands
 const OUTLINE = new THREE.Color('#2a1a3d');
 const DEPTH = 2.4; // the shaft's depth, in hole radii
 
@@ -192,6 +191,7 @@ export class Render {
     this.camDist = 12;
     this.camAt = new THREE.Vector3();
     this.kick = 0;
+    this.zoom = 1; // the player's pinch (js/main.js), a multiple of the camera's distance
     this.time = 0;
     this.resize();
   }
@@ -339,7 +339,8 @@ export class Render {
     this.shadows.renderOrder = 1;
     L.add(this.shadows);
     this.items = game.items;
-    this.camDist = this.wantDist(game.hole.R, 1);
+    this.baseDist = camDist(game.hole.R, this.w, this.h); this.zoomNow = this.zoom || 1; this.hold = 0;
+    this.camDist = this.baseDist * this.zoomNow;
     this.camAt.set(game.hole.x, 0, game.hole.z);
     this.squash = 0; this.kick = 0; this.flash = 0;
     this.update(0, game);
@@ -359,19 +360,10 @@ export class Render {
     this.level = null;
   }
 
-  // How far back the camera stands for a hole of radius R at a size: on a phone the hole takes about
-  // 22% of the screen's width when small and up to 33% when big (as in the studied games). A wide
-  // screen shows more of the board around it.
-  wantDist(R, size) {
-    const frac = Math.min(0.33, 0.22 + 0.014 * (size - 1)) * (this.w > this.h ? 0.5 : 1);
-    const vt = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    const m = Math.min(2 * vt * this.camera.aspect, (2 * vt) / Math.sin(PITCH));
-    return (2 * R) / (frac * m);
-  }
-
-  // Pops of feeling from the rules' events: a gulp squashes the rim, a size up kicks the camera.
+  // Pops of feeling from the rules' events: a gulp squashes the rim; a size up pops the rim and
+  // holds the camera still for 0.3 s, so the hole is seen to grow before the camera eases back.
   gulp(big) { this.squash = Math.min(1, this.squash + (big ? 0.9 : 0.35)); }
-  sizeUp() { this.kick = 1; this.flash = 1; }
+  sizeUp() { this.kick = 1; this.flash = 1; this.hold = 0.3; }
 
   update(dt, game) {
     this.time += dt;
@@ -462,12 +454,20 @@ export class Render {
     }
     this.shadows.instanceMatrix.needsUpdate = true;
 
-    // The camera follows a little behind the hole, looks a little ahead of where it is going, and
-    // eases back as the hole grows.
-    const want = this.wantDist(h.R, h.size) * (1 + this.kick * 0.04);
-    this.camDist += (want - this.camDist) * (1 - Math.exp(-dt * 2.5));
-    const D = this.camDist;
-    let ax = h.x + h.vx * 0.18, az = h.z + h.vz * 0.18 - D * 0.04;
+    // The camera stands back so the hole takes its share of the screen (js/camera.js), times the
+    // pinch. It eases back as the hole grows (most of the way in 0.6 s, after a size up's hold) and
+    // follows a pinch at once.
+    this.hold = Math.max(0, (this.hold || 0) - dt);
+    const want = camDist(h.R, this.w, this.h);
+    if (!this.hold || want < this.baseDist) this.baseDist += (want - this.baseDist) * (1 - Math.exp(-dt * 5));
+    this.zoomNow += ((this.zoom || 1) - this.zoomNow) * (1 - Math.exp(-dt * 14));
+    const D = this.camDist = this.baseDist * this.zoomNow;
+    // It keeps the hole near the middle of the screen at every speed: it aims a little ahead of the
+    // hole (0.12 s of travel) and closes on that at 12 a second, so on the move it sits about 0.04 s
+    // of travel ahead and settles within 0.1 s of a turn. A hole held at the board's edge is not
+    // moving that way, whatever its speed says. It looks a little up the screen, ahead of the hole.
+    const [vx, vz] = moving(h, this.lv.w, this.lv.d);
+    let ax = h.x + vx * 0.12, az = h.z + vz * 0.12 - D * 0.04;
     // Near the board's edges the camera stops short, so the screen shows board, not the floor
     // below it: the near edge stays at the bottom of the screen and the sides at its sides.
     const f = THREE.MathUtils.degToRad(FOV / 2), sp = Math.sin(PITCH) * D, cp = Math.cos(PITCH) * D;
@@ -476,7 +476,7 @@ export class Render {
     az = zMin > zMax ? (zMin + zMax) / 2 : Math.min(zMax, Math.max(zMin, az));
     const hw = D * Math.tan(f) * this.camera.aspect, xMax = this.lv.w / 2 + 0.5 - hw;
     ax = xMax < 0 ? 0 : Math.min(xMax, Math.max(-xMax, ax));
-    const k = dt ? 1 - Math.exp(-dt * 7) : 1;
+    const k = dt ? 1 - Math.exp(-dt * 12) : 1;
     this.camAt.x += (ax - this.camAt.x) * k;
     this.camAt.z += (az - this.camAt.z) * k;
     this.camera.position.set(this.camAt.x, Math.sin(PITCH) * this.camDist, this.camAt.z + Math.cos(PITCH) * this.camDist);
