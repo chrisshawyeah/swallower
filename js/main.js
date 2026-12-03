@@ -23,6 +23,9 @@ const store = {
 const BUILD = document.querySelector('meta[name="build"]')?.content || 'dev';
 const params = new URLSearchParams(location.search);
 const AUTOPLAY = params.get('autoplay'); // "sharp" or "casual": the automated player has the finger (checks only)
+// ?bench=10000 plays a stress board of that many crumbs instead of the level (js/bench.js), for the
+// frame-time check (tools/perf.mjs) only; its module loads only then (see the end of this file).
+let benchBoard = null;
 
 const STEP = 1 / 60;        // the rules advance in steps this long
 const REACH = 42;           // pixels of drag for full speed
@@ -101,7 +104,7 @@ function start(n) {
   fx.clear();
   current = n;
   store.set(KEY.level, n);
-  game = new Game(n);
+  game = benchBoard ? benchBoard() : new Game(n);
   driver = AUTOPLAY ? new Driver(game, { style: AUTOPLAY === 'casual' ? 'casual' : 'sharp' }) : null;
   render.load(game);
   const world = WORLDS[game.lv.world];
@@ -206,17 +209,18 @@ function fingerInput() {
 // ---------- the loop ----------
 let last = performance.now(), acc = 0, warmTick = 0, warmNext = 0;
 // What each frame's own work cost, the last 600 frames, for the frame-time check (tools/perf.mjs):
-// the whole frame, one step of the rules (a slow frame runs several), and the drawing (setting up
-// every thing's place, and the calls to the graphics).
-const cost = { frame: new Float32Array(600), step: new Float32Array(600), draw: new Float32Array(600), n: 0 };
-let stepMs = 0, drawMs = 0;
+// the whole frame, one step of the rules (a slow frame runs several), the drawing (setting up
+// every thing's place, and the calls to the graphics), and the triangles the graphics drew (shadows
+// included).
+const cost = { frame: new Float32Array(600), step: new Float32Array(600), draw: new Float32Array(600), tris: new Float32Array(600), n: 0 };
+let stepMs = 0, drawMs = 0, drawnTris = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const t0 = performance.now();
-  stepMs = 0; drawMs = 0;
+  stepMs = 0; drawMs = 0; drawnTris = 0;
   work(now);
   const i = cost.n++ % 600;
-  cost.frame[i] = performance.now() - t0; cost.step[i] = stepMs; cost.draw[i] = drawMs;
+  cost.frame[i] = performance.now() - t0; cost.step[i] = stepMs; cost.draw[i] = drawMs; cost.tris[i] = drawnTris;
 }
 function work(now) {
   // A late frame (a busy phone, a slow browser) catches the rules up to the clock, up to a tenth of
@@ -237,6 +241,7 @@ function work(now) {
   const t2 = performance.now();
   stepMs = steps ? (t2 - t1) / steps : 0;
   render.update(dt, game);
+  drawnTris = render.renderer.info.render.triangles;
   overlay(dt);
   drawMs = performance.now() - t2;
   // While nobody is playing (the opening card, a card between levels), the level page's pictures
@@ -538,7 +543,8 @@ const asked = Number(params.get('level'));
 let first = Number.isFinite(asked) && asked >= 1 ? asked - 1 : Number(store.get(KEY.level)) || 0;
 if (params.has('level') || params.has('updated')) { const u = new URL(location.href); u.searchParams.delete('level'); u.searchParams.delete('updated'); history.replaceState(null, '', u.href); }
 first = Math.max(0, Math.min(LEVELS.length - 1, Math.round(first)));
-start(first);
+if (params.has('bench')) import('./bench.js').then(m => { benchBoard = () => m.benchGame(Number(params.get('bench')) || 10000); start(first); });
+else start(first);
 $('loading').hidden = true;
 requestAnimationFrame(frame);
 
@@ -551,6 +557,6 @@ globalThis.swallower = {
   get waiting() { return newBuild; }, // a new version fetched and waiting for a safe moment to load
   start,
   // Oldest first: once the ring has wrapped, the oldest frame is at slot n % 600.
-  frameCost() { const k = Math.min(cost.n, 600), at = cost.n - k, read = a => Array.from({ length: k }, (_, j) => a[(at + j) % 600]); return { frame: read(cost.frame), step: read(cost.step), draw: read(cost.draw) }; },
+  frameCost() { const k = Math.min(cost.n, 600), at = cost.n - k, read = a => Array.from({ length: k }, (_, j) => a[(at + j) % 600]); return { frame: read(cost.frame), step: read(cost.step), draw: read(cost.draw), tris: read(cost.tris) }; },
   get held() { return game ? { level: current + 1, things: game.items.length, size: game.hole.size } : null; },
 };
