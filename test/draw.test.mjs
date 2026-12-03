@@ -226,7 +226,7 @@ test('a thing rocking right over the hole\'s middle tilts without squashing', ()
   r.time = (Math.PI / 2 - it.id) / 18; // the rock at its widest
   r.update(0, game);
   const m = new THREE.Matrix4();
-  r.kinds.get(it.kind).mesh.getMatrixAt(it.slot, m);
+  r.matrixOf(it, m);
   const s = new THREE.Vector3().setFromMatrixScale(m);
   for (const v of [s.x, s.y, s.z]) assert.ok(Math.abs(v - 1) < 1e-6, `scale ${s.toArray()}`);
 });
@@ -291,4 +291,36 @@ test('a big hole hanging over the board\'s corner is cut at the edge: shaft pres
     const p = eye.getWorldPosition(new THREE.Vector3());
     assert.ok(p.z - 0.27 * h.R >= -game.d / 2 - 1e-6 && p.x + 0.27 * h.R <= game.w / 2, `eye at ${p.x.toFixed(2)},${p.z.toFixed(2)}`);
   }
+});
+
+test('on a board of thousands only the things in view are drawn, each where it stands, gone ones not at all', async () => {
+  const { benchGame } = await import('../js/bench.js');
+  const { r } = fakeRender();
+  const game = benchGame(3000);
+  r.load(game);
+  const crumbs = r.kinds.get(game.items.at(-1).kind);
+  assert.equal(crumbs.out, null, 'a crumb has no outline');
+  const m = new THREE.Matrix4(), p = new THREE.Vector3();
+  const key = (x, z) => `${x.toFixed(3)},${z.toFixed(3)}`;
+  const frame = () => {
+    r.update(1 / 60, game);
+    r.camera.updateMatrixWorld();
+    r.showThings(r.camera); // what the scene does just before it is drawn
+    const drawn = new Set();
+    for (let i = 0; i < crumbs.mesh.count; i++) { crumbs.mesh.getMatrixAt(i, m); drawn.add(key(m.elements[12], m.elements[14])); }
+    return drawn;
+  };
+  let drawn = frame();
+  assert.ok(crumbs.mesh.count > 0 && crumbs.mesh.count < crumbs.list.length / 2, `${crumbs.mesh.count} of ${crumbs.list.length} drawn`);
+  // The hole runs up the board for three seconds, swallowing crumbs as it goes.
+  for (let f = 0; f < 180; f++) { game.input(0.3, -1); game.step(1 / 60); drawn = frame(); }
+  assert.ok(game.swallowed > 5, `${game.swallowed} swallowed`);
+  let inView = 0;
+  for (const it of crumbs.list) {
+    p.set(it.x, 0, it.z).project(r.camera);
+    const seen = Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1;
+    if (it.state === 'gone') assert.ok(!drawn.has(key(it.x, it.z)), `gone crumb ${it.id} still drawn`);
+    else if (seen) { inView++; assert.ok(drawn.has(key(it.x, it.z)), `crumb ${it.id} in view not drawn`); }
+  }
+  assert.ok(inView > 20, `${inView} in view`);
 });

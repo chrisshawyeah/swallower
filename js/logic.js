@@ -329,6 +329,9 @@ export class Game {
     }
     // What is still drawn in or rocking is looked at again next step, wherever the hole goes.
     this.stirred = near.filter(i => { const it = this.items[i]; return it.state === 'ground' && (it.pull !== 0 || it.wobble > 0); });
+    // The drawing (js/render.js) sets `stirredLog` to a list and empties it each frame, so a thing
+    // drawn in during one of a frame's steps and still by the last is drawn where it stopped.
+    if (this.stirredLog) for (const i of this.stirred) this.stirredLog.push(i);
 
     // A hole with nothing left on the board it can swallow, and a goal still too big, is starving:
     // it grows a size by itself, so no level can be left with no way to win.
