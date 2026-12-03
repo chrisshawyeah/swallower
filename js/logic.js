@@ -59,8 +59,9 @@ export const starsFor = (left, time) => (left / time >= STAR3 ? 3 : left / time 
 // it the moment it tips in).
 export const FALL_TIME = 0.6;
 
-// The rules' grid (Game.regrid): cells this many metres wide.
-const GRID_CELL = 1;
+// The rules' grid (Game.regrid): cells this many metres wide (a game's own `gridCell`; the tests
+// make one cell of the whole board to check the grid changes nothing).
+export const GRID_CELL = 1;
 
 export class Game {
   constructor(n) {
@@ -100,12 +101,12 @@ export class Game {
     this.regrid();
   }
 
-  // The board in cells GRID_CELL wide, each holding the places in `items` of the things on the
+  // The board in cells `gridCell` wide, each holding the places in `items` of the things on the
   // ground in it, so a step looks only at the cells around the hole. Code that swaps `items` for
   // another list, widens the board or moves a thing by hand calls this; things pushed onto `items`
   // are taken in by the next step on their own.
   regrid() {
-    const C = GRID_CELL;
+    const C = this.gridCell ||= GRID_CELL;
     this.gx0 = -this.w / 2 - C; this.gz0 = -this.d / 2 - C;
     this.gnx = Math.ceil(this.w / C) + 2; this.gnz = Math.ceil(this.d / C) + 2;
     this.cells = Array.from({ length: this.gnx * this.gnz }, () => []);
@@ -136,8 +137,8 @@ export class Game {
   }
 
   cellAt(x, z) {
-    const cx = Math.min(this.gnx - 1, Math.max(0, Math.floor((x - this.gx0) / GRID_CELL)));
-    const cz = Math.min(this.gnz - 1, Math.max(0, Math.floor((z - this.gz0) / GRID_CELL)));
+    const cx = Math.min(this.gnx - 1, Math.max(0, Math.floor((x - this.gx0) / this.gridCell)));
+    const cz = Math.min(this.gnz - 1, Math.max(0, Math.floor((z - this.gz0) / this.gridCell)));
     return cz * this.gnx + cx;
   }
 
@@ -160,7 +161,7 @@ export class Game {
   // The places in `items` of the things on the ground that may stand within `reach` + their own r
   // of the spot, in no order, in this.candidates; returns how many.
   gridNear(x, z, reach, n = 0) {
-    const C = GRID_CELL, far = reach + this.rMax;
+    const C = this.gridCell, far = reach + this.rMax;
     const x0 = Math.max(0, Math.floor((x - far - this.gx0) / C)), x1 = Math.min(this.gnx - 1, Math.floor((x + far - this.gx0) / C));
     const z0 = Math.max(0, Math.floor((z - far - this.gz0) / C)), z1 = Math.min(this.gnz - 1, Math.floor((z + far - this.gz0) / C));
     for (let cz = z0; cz <= z1; cz++) {

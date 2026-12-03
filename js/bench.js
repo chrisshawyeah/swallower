@@ -4,12 +4,13 @@
 import { KINDS, rng } from './levels.js';
 import { Game, need0For } from './logic.js';
 
-// The worlds' own crumbs when they have them; until then a plain pebble kept for this board only
-// (its model is in js/models.js).
-KINDS.benchcrumb ||= { r: 0.07, worth: 0.2, crumb: true, bench: true };
+// The worlds' own crumbs when they have them; until then a plain pebble made for this board only
+// (its model is in js/models.js), added to KINDS only when a bench board is made.
 const crumbKinds = () => {
   const real = Object.keys(KINDS).filter(k => KINDS[k].crumb && !KINDS[k].bench);
-  return real.length ? real : ['benchcrumb'];
+  if (real.length) return real;
+  KINDS.benchcrumb ||= { r: 0.07, worth: 0.2, crumb: true, bench: true };
+  return ['benchcrumb'];
 };
 
 export function benchGame(count = 10000, { n = 19, w = 31, d = 42, seed = 7 } = {}) {
