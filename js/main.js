@@ -2,7 +2,7 @@
 // the page of every level, saving, sound, and loading a new version when the game is reopened.
 // The rules live in js/logic.js, the drawing in js/render.js and js/fx.js.
 import { LEVELS, KINDS, WORLDS, buildLevel } from './levels.js';
-import { Game, sizeToFit } from './logic.js';
+import { Game, sizeToFit, STING_COST } from './logic.js';
 import { Sound, Buzz } from './audio.js';
 import { Fx } from './fx.js';
 import { Render } from './render.js';
@@ -141,7 +141,7 @@ function hintsFor(n) {
   if (n === 0) out.push([FINGER, desktop ? 'Arrow keys, or drag anywhere, to move the hole' : 'Drag anywhere to move the hole']);
   const big = game.goals.filter(g => sizeToFit(g.kind) > 1).sort((a, b) => sizeToFit(b.kind) - sizeToFit(a.kind))[0];
   if (big) out.push([img(big.kind), `Grow to size ${sizeToFit(big.kind)} to swallow ${big.count === 1 ? 'the ' + KINDS[big.kind].name : 'the ' + KINDS[big.kind].names}`]);
-  if (game.items.some(i => i.kind === 'grump')) out.push([img('grump'), 'Purple prickle balls roll at you: one shrinks the hole and makes it spit things out']);
+  if (game.items.some(i => i.kind === 'grump')) out.push([img('grump'), `Steer round the purple prickle balls: each one the hole runs over costs ${STING_COST} seconds`]);
   for (const kind of ['gulp', 'clock', 'magnet']) {
     const first = LEVELS.findIndex((_, k) => k <= n && buildLevelKinds(k).has(kind));
     if (first === n) out.push([img(kind), PICKUP_TIPS[kind]]);

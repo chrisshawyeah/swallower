@@ -1,6 +1,7 @@
 // The rules (js/logic.js): what the hole can swallow, how it grows, the clock, prickle balls,
 // pickups, winning and losing.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { Game, radiusOf, sizeToFit, valueOf, FIT, STAR3, STAR2, starsFor, CLOCK_ADD, BIG_GULP, MAX_SIZE, EDGE, speedFor, shareOf, SCREENS_A_SECOND, STING_COST } from '../js/logic.js';
 
@@ -384,4 +385,13 @@ test('the win flourish drops nearby things in without counting them', () => {
   assert.equal(g.swallowed, swallowed);
   assert.ok(g.items.filter(i => i.state === 'gone').length >= n);
   assert.ok(FIT < 1);
+});
+
+test("the opening card says what a prickle ball does now: seconds off the clock, not a smaller hole", () => {
+  const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const hint = src.split('\n').find(l => l.includes("img('grump')"));
+  assert.ok(hint, 'a hint for the prickle balls');
+  assert.match(hint, /\$\{STING_COST\} seconds/);
+  assert.doesNotMatch(hint, /shrink|spit|roll/i);
+  assert.equal(STING_COST, 5);
 });

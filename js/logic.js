@@ -288,8 +288,8 @@ export class Game {
     let near = this.nearHole(magnet);
     for (let k = 0; k < near.length; k++) {
       const i = near[k], it = this.items[i];
-      // Once every goal is met in this step the level is won: nothing after it (a prickle ball
-      // spitting out a goal thing) can take the win back.
+      // Once every goal is met in this step the level is won: nothing after it (a prickle ball's
+      // seconds) can take the win back.
       if (this.goals.every(g => g.got >= g.count)) break;
       if (it.state !== 'ground') { this.gridDrop(i); continue; }
       // A thing on another (a stack) is held up by it until what is under it has gone.
