@@ -97,6 +97,9 @@ export class Buzz {
     if (!this.on) return;
     const now = performance.now();
     if (now - this.last < gap) return;
+    // Before the first tap the browser blocks a buzz (and logs an error saying so): only our
+    // automated player moves the hole then.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     this.last = now;
     if (navigator.vibrate) navigator.vibrate(8);
     else if (this.label) this.label.click();
