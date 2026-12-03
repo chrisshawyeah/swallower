@@ -14,7 +14,8 @@ const { Fx } = await import('../js/fx.js');
 const { Sound } = await import('../js/audio.js');
 const { geometryFor } = await import('../js/models.js');
 const { Render } = await import('../js/render.js');
-const { Game, radiusOf, MAX_SIZE, EDGE } = await import('../js/logic.js');
+const { Game, radiusOf, speedFor, shareOf, MAX_SIZE, EDGE } = await import('../js/logic.js');
+const { camDist } = await import('../js/camera.js');
 const { KINDS, LEVELS } = await import('../js/levels.js');
 
 // Anything: every property and every call gives this back (a 2D context, a gradient, image data).
@@ -107,11 +108,11 @@ test('only W parts take a thing\'s tint: white trim, glass, wheels and stripes k
 });
 
 // A Render without WebGL: the renderer only notes what it is asked.
-function fakeRender() {
+function fakeRender(w = 390, h = 844) {
   const asked = [];
   const r = Object.create(Render.prototype);
   Object.assign(r, {
-    canvas: { clientWidth: 390, clientHeight: 844 },
+    canvas: { clientWidth: w, clientHeight: h },
     renderer: new Proxy({}, { get: (t, p) => (...a) => { asked.push([p, ...a]); } }),
     scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(38, 1, 0.1, 200), ramp: new THREE.Texture(),
     sun: new THREE.DirectionalLight(), holeU: { value: new THREE.Vector3() }, shaftU: { value: new THREE.Vector3() }, boardU: { value: new THREE.Vector2() }, shadowTex: new THREE.Texture(),
@@ -358,4 +359,61 @@ test('a frame that swallows hundreds starts a few numbers and one puff, and a fe
   s.unlock();
   for (let i = 0; i < 50; i++) { s.gulp(i, i % 2 === 0); s.gulp(i); }
   assert.equal(s.ctx.notes, 2, 'one thump (two notes) in the same instant');
+});
+
+// The camera (js/camera.js, js/render.js) on the biggest board, the hole in its middle.
+function camOn(w, h) {
+  const { r } = fakeRender(w, h);
+  const game = new Game(LEVELS.length - 1);
+  r.load(game);
+  Object.assign(game.hole, { x: 0, z: 0, vx: 0, vz: 0 });
+  const run = (s, each = () => {}) => { for (let i = 0; i < Math.round(s * 60); i++) { each(); r.update(1 / 60, game); } r.camera.updateMatrixWorld(); };
+  return { r, game, h: game.hole, run };
+}
+
+test('the camera stands back as the hole grows, so the hole takes shareOf(R) of the screen\'s short side, on a phone held upright and on a wide screen', () => {
+  for (let s = 2; s <= MAX_SIZE; s++) assert.ok(camDist(radiusOf(s), 390, 844) > camDist(radiusOf(s - 1), 390, 844), `size ${s}`);
+  for (const [w, hh] of [[390, 844], [1280, 800]]) {
+    const { r, h, run } = camOn(w, hh);
+    let last = 0;
+    for (const size of [1, 4, 8, MAX_SIZE]) {
+      Object.assign(h, { size, R: radiusOf(size) });
+      run(4);
+      assert.ok(r.camDist > last, `${w}x${hh} size ${size}: further back`);
+      last = r.camDist;
+      const c = r.project(0, 0, 0), e = r.project(h.R, 0, 0), share = (2 * Math.abs(e.x - c.x)) / Math.min(w, hh);
+      assert.ok(Math.abs(share / shareOf(h.R) - 1) < 0.1, `${w}x${hh} size ${size}: the hole is ${share.toFixed(3)} of the short side, not ${shareOf(h.R).toFixed(3)}`);
+    }
+  }
+});
+
+test('at a size up the camera holds still 0.3 s, so the hole is seen to grow, then eases back; the pinch moves it nearer or further', () => {
+  const { r, h, run } = camOn(390, 844);
+  const d1 = r.camDist;
+  Object.assign(h, { size: 4, R: radiusOf(4) });
+  r.sizeUp();
+  run(0.25);
+  assert.equal(r.camDist, d1, 'held');
+  run(0.75);
+  const want = camDist(radiusOf(4), 390, 844);
+  assert.ok(r.camDist - d1 > 0.9 * (want - d1), `most of the way back within the next 0.7 s: ${r.camDist.toFixed(2)} of ${want.toFixed(2)}`);
+  run(2);
+  r.zoom = 1.6;
+  run(0.5);
+  assert.ok(Math.abs(r.camDist / want - 1.6) < 0.01, 'pinched out: 1.6 times as far');
+  r.zoom = 0.7;
+  run(0.5);
+  assert.ok(Math.abs(r.camDist / want - 0.7) < 0.01, 'pinched in: 0.7 times as far');
+});
+
+test('at top speed the camera keeps the hole near the middle of the screen', () => {
+  for (const [w, hh] of [[390, 844], [1280, 800]]) {
+    const { r, h, run } = camOn(w, hh);
+    Object.assign(h, { size: 6, R: radiusOf(6), x: -2.5 });
+    run(4);
+    h.vx = speedFor(h.R);
+    run(0.5, () => { h.x += h.vx / 60; });
+    const c = r.project(h.x, 0, h.z);
+    assert.ok(Math.abs(c.x - w / 2) < 0.05 * w, `${w}x${hh}: the hole ${(c.x - w / 2).toFixed(1)} pixels from the middle`);
+  }
 });

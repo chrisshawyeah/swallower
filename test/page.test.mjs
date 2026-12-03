@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { LEVELS, KINDS, WORLDS, buildLevel } from '../js/levels.js';
 import { Game, sizeToFit } from '../js/logic.js';
 import { Fx as RealFx } from '../js/fx.js';
+import { ZOOM_MIN, ZOOM_MAX } from '../js/camera.js';
 
 const SRC = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 
@@ -87,7 +88,7 @@ async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200,
     addEventListener: listen(doc.on),
   });
   const deps = {
-    LEVELS, KINDS, WORLDS, buildLevel, Game, sizeToFit,
+    LEVELS, KINDS, WORLDS, buildLevel, Game, sizeToFit, ZOOM_MIN, ZOOM_MAX,
     Sound: function () { return sound; },
     Buzz: function () { return { tick() {}, on: true }; },
     Fx: function () {
@@ -120,7 +121,7 @@ async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200,
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`Date.now = () => __now(); const { LEVELS, KINDS, WORLDS, buildLevel, Game, sizeToFit, Sound, Buzz, Fx, Render, Driver } = __deps;\n${SRC}`,
+  vm.runInContext(`Date.now = () => __now(); const { LEVELS, KINDS, WORLDS, buildLevel, Game, sizeToFit, ZOOM_MIN, ZOOM_MAX, Sound, Buzz, Fx, Render, Driver } = __deps;\n${SRC}`,
     Object.assign(sandbox, { __now: () => now }));
   return page;
 }
@@ -573,4 +574,144 @@ test('the size tag stays on the screen when the hole is at the front edge or a s
     assert.ok(tx - 70 >= 0 && tx + 70 <= 1000 && ty - 13 >= 0 && ty + 13 <= 800, `${x},${y}: tag at ${tx},${ty}`);
   }
   assert.deepEqual(p.fx.tagAt(500, 400, 140), [500, 400], 'in the middle it is where it was');
+});
+
+// ---------- the finger, the pinch, and how a size up and a sting look ----------
+const down = (p, id, x, y) => p.$('gl').dispatch('pointerdown', { pointerId: id, isPrimary: id === 1, clientX: x, clientY: y });
+const move = (p, id, x, y) => p.$('gl').dispatch('pointermove', { pointerId: id, clientX: x, clientY: y });
+const up = (p, id) => p.$('gl').dispatch('pointerup', { pointerId: id });
+const steer = p => { p.frame(); return [p.sw.game.ix, p.sw.game.iz]; };
+
+test('the finger on a 390-wide phone: full speed within a 35-pixel drag, straight the way it drags, and turning round is at once', async () => {
+  const p = await load();
+  play(p);
+  p.fx.w = 390; p.fx.h = 844;
+  down(p, 1, 200, 500);
+  move(p, 1, 203, 500);
+  assert.deepEqual(steer(p), [0, 0], 'a 3-pixel wobble moves nothing');
+  move(p, 1, 212, 516); // 20 pixels, down and right
+  let [x, z] = steer(p);
+  assert.ok(Math.hypot(x, z) > 0.5 && Math.hypot(x, z) < 0.9, `20 pixels is part speed: ${Math.hypot(x, z)}`);
+  assert.ok(Math.abs(z / x - 16 / 12) < 1e-9, 'the way it drags');
+  move(p, 1, 221, 528); // 35 pixels
+  [x, z] = steer(p);
+  assert.ok(Math.hypot(x, z) > 0.98 && Math.abs(z / x - 28 / 21) < 1e-9, `35 pixels is full speed: ${x}, ${z}`);
+  up(p, 1);
+  // Past full speed, where it landed follows the finger: 40 pixels back is already the other way.
+  down(p, 1, 200, 500);
+  move(p, 1, 300, 500);
+  assert.ok(steer(p)[0] > 0.98);
+  move(p, 1, 260, 500);
+  assert.ok(steer(p)[0] < 0, '40 pixels back goes back');
+  move(p, 1, 225, 500);
+  assert.ok(steer(p)[0] < -0.98, '75 pixels back is full speed back');
+  up(p, 1);
+  assert.deepEqual(steer(p), [0, 0], 'lifted: still');
+  // The keys still steer.
+  p.key('ArrowUp', 'ArrowUp');
+  assert.deepEqual(steer(p), [0, -1]);
+  p.keyUp('ArrowUp');
+});
+
+test('two fingers pinch the camera nearer or further, 0.7 to 1.6, kept on the device; steering waits meanwhile, and the finger left steers on from where it is', async () => {
+  const p = await load();
+  play(p);
+  p.fx.w = 390; p.fx.h = 844;
+  assert.equal(p.sw.view.zoom, 1);
+  down(p, 1, 100, 400);
+  move(p, 1, 140, 400);
+  assert.ok(steer(p)[0] > 0.98);
+  down(p, 2, 300, 400);
+  assert.deepEqual(steer(p), [0, 0], 'two fingers down: no steering');
+  move(p, 2, 340, 400); // spread 160 to 200: nearer
+  assert.ok(Math.abs(p.sw.view.zoom - 0.8) < 1e-9);
+  move(p, 2, 900, 400);
+  assert.equal(p.sw.view.zoom, ZOOM_MIN);
+  assert.equal(p.store.get('swallower.zoom'), '0.700');
+  move(p, 2, 160, 400); // spread 20: as far as it goes
+  assert.equal(p.sw.view.zoom, ZOOM_MAX);
+  assert.deepEqual(steer(p), [0, 0]);
+  up(p, 2);
+  assert.deepEqual(steer(p), [0, 0], 'the finger left does not jump');
+  move(p, 1, 180, 400);
+  assert.ok(steer(p)[0] > 0.98, 'and steers from where it was');
+  up(p, 1);
+  // Kept on the device; anything odd kept there is 1.
+  for (const [kept, z] of [['1.6', 1.6], ['1.2', 1.2], ['9', ZOOM_MAX], ['0.1', ZOOM_MIN], ['0', 1], ['abc', 1]]) {
+    const q = await load({ stored: { 'swallower.zoom': kept } });
+    play(q);
+    assert.equal(q.sw.view.zoom, z, `kept ${kept}`);
+  }
+});
+
+test('a quick two-finger tap twice puts the zoom back to 1; one, or a slow pair, does not', async () => {
+  const p = await load({ stored: { 'swallower.zoom': '1.4' } });
+  play(p);
+  const tap = async ms => { down(p, 1, 100, 400); down(p, 2, 200, 400); await p.advance(ms); up(p, 1); up(p, 2); };
+  await tap(100);
+  assert.equal(p.sw.view.zoom, 1.4, 'one tap');
+  await p.advance(700);
+  await tap(100);
+  assert.equal(p.sw.view.zoom, 1.4, 'the second too late');
+  await p.advance(200);
+  await tap(400);
+  assert.equal(p.sw.view.zoom, 1.4, 'the second held too long');
+  await tap(100);
+  await p.advance(200);
+  await tap(100);
+  assert.equal(p.sw.view.zoom, 1, 'two quick taps');
+  assert.equal(p.store.get('swallower.zoom'), '1.000');
+});
+
+test('the mouse wheel, and a trackpad\'s pinch, zoom on a desktop within the same limits', async () => {
+  const p = await load();
+  play(p);
+  const wheel = (deltaY, more = {}) => p.$('gl').dispatch('wheel', { deltaY, deltaMode: 0, ...more });
+  wheel(100);
+  assert.ok(p.sw.view.zoom > 1.1 && p.sw.view.zoom < 1.2, `down a notch: further, ${p.sw.view.zoom}`);
+  wheel(-200);
+  assert.ok(p.sw.view.zoom < 1 && p.sw.view.zoom > 0.8, `up two: nearer, ${p.sw.view.zoom}`);
+  wheel(-20, { ctrlKey: true }); // fingers spread on a trackpad
+  assert.ok(p.sw.view.zoom < 0.8);
+  wheel(1e5);
+  assert.equal(p.sw.view.zoom, ZOOM_MAX);
+  wheel(-1e5);
+  assert.equal(p.sw.view.zoom, ZOOM_MIN);
+  wheel(30, { deltaMode: 1 }); // lines, not pixels
+  assert.ok(p.sw.view.zoom > ZOOM_MIN * 1.9);
+});
+
+test('a size up: a ring from the rim out to twice the hole in 0.38 s that rides with the hole, and "Size N!" for 0.6 s', async () => {
+  const p = await load({ realFx: true });
+  p.project = (x, y, z) => ({ x: 500 + x * 50, y: 400 + z * 50, behind: false });
+  play(p);
+  const h = p.sw.game.hole, r = h.R * 50;
+  events(p, { type: 'size', size: 2 });
+  const ring = p.fx.rings.find(q => q.color === '#ffd23f');
+  assert.ok(ring, 'a ring');
+  assert.ok(Math.abs(ring.r0 - r) < 1e-6 && Math.abs(ring.r1 - 2 * r) < 1e-6 && ring.life === 0.38, `${ring.r0} to ${ring.r1} in ${ring.life}`);
+  assert.ok(Math.abs(ring.at - r) < 1e-6, 'riding with the hole');
+  const word = p.fx.words.find(w => w.text === 'Size 2!');
+  assert.ok(word && word.life === 0.6 && word.color === '#ffd23f');
+  h.x += 1; p.frame();
+  assert.ok(Math.abs(p.fx.hole.x - (500 + h.x * 50)) < 1e-6, 'the ring is drawn where the hole is now');
+});
+
+test('a sting: the seconds it took fly from the hole to the clock in 0.4 s', async () => {
+  const p = await load({ realFx: true });
+  p.project = (x, y, z) => ({ x: 500 + x * 50, y: 400 + z * 50, behind: false });
+  p.$('clock').getBoundingClientRect = () => ({ top: 10, bottom: 50, left: 450, right: 550 });
+  play(p);
+  const h = p.sw.game.hole;
+  h.vx = 0; h.vz = 0; // still, so where it was is where it is
+  events(p, { type: 'ouch', took: 4.6, kinds: [] });
+  const pop = p.fx.pops.find(q => q.to);
+  assert.ok(pop, 'a flying pop');
+  assert.equal(pop.text, '−5 s');
+  assert.ok(Math.abs(pop.x0 - (500 + h.x * 50)) < 1e-6 && Math.abs(pop.y0 - (400 + h.z * 50 - h.R * 45)) < 1e-6, 'from just above the hole');
+  assert.deepEqual({ ...pop.to }, { x: 500, y: 30, life: 0.4 }, 'to the clock\'s middle in 0.4 s');
+  for (let i = 0; i < 25 && p.fx.pops.includes(pop); i++) p.frame(20);
+  assert.ok(!p.fx.pops.includes(pop), 'gone by 0.4 s');
+  assert.ok(pop.t >= 0.4 && pop.t < 0.44, `landed at ${pop.t}`);
+  assert.ok(p.fx.rings.some(q => q.x === 500 && q.y === 30), 'a ring at the clock as it lands');
 });
