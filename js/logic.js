@@ -59,6 +59,9 @@ export const starsFor = (left, time) => (left / time >= STAR3 ? 3 : left / time 
 // it the moment it tips in).
 export const FALL_TIME = 0.6;
 
+// The rules' grid (Game.regrid): cells this many metres wide.
+const GRID_CELL = 1;
+
 export class Game {
   constructor(n) {
     const lv = buildLevel(n);
@@ -91,6 +94,111 @@ export class Game {
     this.swallowed = 0;
     this.combo = 0; this.comboT = 0;
     this.travel = 0;
+    // `falling`: what is sinking now; `stirred`: the places in `items` of the things on the ground
+    // still being drawn in or rocking. So a step need not look at every thing on a board of
+    // thousands; the drawing (js/render.js) uses them too.
+    this.regrid();
+  }
+
+  // The board in cells GRID_CELL wide, each holding the places in `items` of the things on the
+  // ground in it, so a step looks only at the cells around the hole. Code that swaps `items` for
+  // another list, widens the board or moves a thing by hand calls this; things pushed onto `items`
+  // are taken in by the next step on their own.
+  regrid() {
+    const C = GRID_CELL;
+    this.gx0 = -this.w / 2 - C; this.gz0 = -this.d / 2 - C;
+    this.gnx = Math.ceil(this.w / C) + 2; this.gnz = Math.ceil(this.d / C) + 2;
+    this.cells = Array.from({ length: this.gnx * this.gnz }, () => []);
+    this.cellR = new Float64Array(this.gnx * this.gnz); // the widest thing ever put in each cell
+    this.rMax = 0;
+    this.cellOf = new Int32Array(Math.max(16, this.items.length)).fill(-1);
+    this.gridItems = this.items; this.gridN = 0;
+    this.candidates = new Int32Array(64);
+    this.falling = []; this.stirred = [];
+    this.adopt();
+  }
+
+  // Takes into the grid the things pushed onto `items` since it last looked.
+  adopt() {
+    if (this.gridItems !== this.items || this.items.length < this.gridN) { this.regrid(); return; }
+    const n = this.items.length;
+    if (this.cellOf.length < n) {
+      const grown = new Int32Array(Math.max(n, this.cellOf.length * 2)).fill(-1);
+      grown.set(this.cellOf);
+      this.cellOf = grown;
+    }
+    for (let i = this.gridN; i < n; i++) {
+      const it = this.items[i];
+      if (it.state === 'ground') this.gridPut(i);
+      else if (it.state === 'falling') this.falling.push(it);
+    }
+    this.gridN = n;
+  }
+
+  cellAt(x, z) {
+    const cx = Math.min(this.gnx - 1, Math.max(0, Math.floor((x - this.gx0) / GRID_CELL)));
+    const cz = Math.min(this.gnz - 1, Math.max(0, Math.floor((z - this.gz0) / GRID_CELL)));
+    return cz * this.gnx + cx;
+  }
+
+  gridPut(i) {
+    const it = this.items[i], c = this.cellAt(it.x, it.z);
+    this.cells[c].push(i);
+    this.cellOf[i] = c;
+    if (it.r > this.cellR[c]) this.cellR[c] = it.r;
+    if (it.r > this.rMax) this.rMax = it.r;
+  }
+
+  gridDrop(i) {
+    const c = i < this.gridN ? this.cellOf[i] : -1;
+    if (c < 0) return;
+    const cell = this.cells[c], k = cell.indexOf(i);
+    cell[k] = cell[cell.length - 1]; cell.pop();
+    this.cellOf[i] = -1;
+  }
+
+  // The places in `items` of the things on the ground that may stand within `reach` + their own r
+  // of the spot, in no order, in this.candidates; returns how many.
+  gridNear(x, z, reach, n = 0) {
+    const C = GRID_CELL, far = reach + this.rMax;
+    const x0 = Math.max(0, Math.floor((x - far - this.gx0) / C)), x1 = Math.min(this.gnx - 1, Math.floor((x + far - this.gx0) / C));
+    const z0 = Math.max(0, Math.floor((z - far - this.gz0) / C)), z1 = Math.min(this.gnz - 1, Math.floor((z + far - this.gz0) / C));
+    for (let cz = z0; cz <= z1; cz++) {
+      // The cells at the board's edge hold whatever lies beyond it too.
+      const lz = cz === 0 ? -Infinity : this.gz0 + cz * C, hz = cz === this.gnz - 1 ? Infinity : this.gz0 + (cz + 1) * C;
+      const dz = z < lz ? lz - z : z > hz ? z - hz : 0;
+      for (let cx = x0; cx <= x1; cx++) {
+        const c = cz * this.gnx + cx, cell = this.cells[c];
+        if (!cell.length) continue;
+        const lx = cx === 0 ? -Infinity : this.gx0 + cx * C, hx = cx === this.gnx - 1 ? Infinity : this.gx0 + (cx + 1) * C;
+        const dx = x < lx ? lx - x : x > hx ? x - hx : 0;
+        const r = reach + this.cellR[c];
+        if (dx * dx + dz * dz > r * r) continue;
+        if (n + cell.length > this.candidates.length) this.grow(n + cell.length);
+        for (let k = 0; k < cell.length; k++) this.candidates[n++] = cell[k];
+      }
+    }
+    return n;
+  }
+
+  grow(need) {
+    const more = new Int32Array(Math.max(need, this.candidates.length * 2));
+    more.set(this.candidates);
+    this.candidates = more;
+  }
+
+  // The things the hole may touch this step, a magnet's pull counted (with `magnet` on): those
+  // near it and those still drawn in or rocking from before, in the order of `items` (the order
+  // the rules have always taken them in), each once.
+  nearHole(magnet) {
+    const h = this.hole;
+    let n = this.gridNear(h.x, h.z, (magnet ? h.R * 2.8 : h.R) + 0.05 + 1e-6);
+    if (n + this.stirred.length > this.candidates.length) this.grow(n + this.stirred.length);
+    for (const i of this.stirred) this.candidates[n++] = i;
+    const list = this.candidates.subarray(0, n).sort();
+    let m = 0;
+    for (let k = 0; k < n; k++) if (k === 0 || list[k] !== list[k - 1]) list[m++] = list[k];
+    return Array.from(list.subarray(0, m));
   }
 
   // The finger: a direction on the board, its length from 0 (stand still) to 1 (full speed).
@@ -128,16 +236,20 @@ export class Game {
     if (this.paused) return ev;
     this.t += dt;
     const h = this.hole;
+    if (this.gridItems !== this.items || this.gridN !== this.items.length) this.adopt();
     // Things already falling sink on, whatever the state of the level.
-    for (const it of this.items) {
+    let left = 0;
+    for (const it of this.falling) {
       if (it.state !== 'falling') continue;
+      this.falling[left++] = it;
       it.fallT += dt;
       if (it.fallT <= 0) continue; // waiting its turn in the win's flourish
       const k = Math.exp(-dt * 7);
       it.ox *= k; it.oz *= k;
       it.x = h.x + it.ox; it.z = h.z + it.oz;
-      if (it.fallT >= FALL_TIME) it.state = 'gone';
+      if (it.fallT >= FALL_TIME) { it.state = 'gone'; left--; }
     }
+    this.falling.length = left;
     if (this.status !== 'play') return ev;
 
     if (this.started) {
@@ -168,11 +280,17 @@ export class Game {
 
     const R = h.R;
     const pull = 2.2 * Math.sqrt(R / R0);
-    for (const it of this.items) {
+    // Only the things near the hole (and those still drawn in or rocking from the last step) can
+    // be touched: nothing further off than its reach, a magnet's counted, plus its own r. They are
+    // taken in the order of `items`, as when every thing on the board was looked at.
+    let magnet = h.magnetT > 0;
+    let near = this.nearHole(magnet);
+    for (let k = 0; k < near.length; k++) {
+      const i = near[k], it = this.items[i];
       // Once every goal is met in this step the level is won: nothing after it (a prickle ball
       // spitting out a goal thing) can take the win back.
       if (this.goals.every(g => g.got >= g.count)) break;
-      if (it.state !== 'ground') continue;
+      if (it.state !== 'ground') { this.gridDrop(i); continue; }
       // A thing on another (a stack) is held up by it until what is under it has gone.
       if (it.on != null) continue;
       let dx = h.x - it.x, dz = h.z - it.z;
@@ -192,6 +310,7 @@ export class Game {
           it.x += (dx / d) * m; it.z += (dz / d) * m;
           it.pull = 1;
           dx = h.x - it.x; dz = h.z - it.z; d = Math.hypot(dx, dz);
+          if (this.cellAt(it.x, it.z) !== this.cellOf[i]) { this.gridDrop(i); this.gridPut(i); }
         }
         if (d < R - it.r * 0.35) this.swallow(it, ev);
       } else if (d < R + it.r * 0.5) {
@@ -201,8 +320,14 @@ export class Game {
         it.wobble = 1;
       }
       if (it.wobble > 0) it.wobble = Math.max(0, it.wobble - dt * 1.6);
-
+      // A magnet swallowed in this step reaches further for the things after it in the order.
+      if (!magnet && h.magnetT > 0) {
+        magnet = true;
+        near = [...near.slice(0, k + 1), ...this.nearHole(true).filter(j => j > i)];
+      }
     }
+    // What is still drawn in or rocking is looked at again next step, wherever the hole goes.
+    this.stirred = near.filter(i => { const it = this.items[i]; return it.state === 'ground' && (it.pull !== 0 || it.wobble > 0); });
 
     // A hole with nothing left on the board it can swallow, and a goal still too big, is starving:
     // it grows a size by itself, so no level can be left with no way to win.
@@ -228,9 +353,12 @@ export class Game {
   }
 
   swallow(it, ev) {
+    if (this.gridItems !== this.items || this.gridN !== this.items.length) this.adopt();
     const h = this.hole;
     it.state = 'falling';
     it.fallT = 0;
+    this.gridDrop(this.items[it.id] === it ? it.id : this.items.indexOf(it));
+    this.falling.push(it);
     it.ox = it.x - h.x; it.oz = it.z - h.z;
     // Gone from its stack: what stood on it now stands on what was under it (or on the ground).
     if (it.above != null) this.items[it.above].on = it.on;
@@ -279,12 +407,17 @@ export class Game {
   // The win's flourish: things near the hole that fit drop in one after another, nearest first.
   // Only for the eye: the level is already won and nothing more is counted.
   finale() {
+    if (this.gridItems !== this.items || this.gridN !== this.items.length) this.adopt();
     const h = this.hole;
     const near = this.items
       .filter(it => it.state === 'ground' && it.on == null && !KINDS[it.kind].hazard && it.r <= FIT * h.R && Math.hypot(it.x - h.x, it.z - h.z) < h.R * 3.6 + 1)
       .sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))
       .slice(0, 36);
-    near.forEach((it, i) => { it.state = 'falling'; it.fallT = -0.25 - i * 0.04; it.ox = it.x - h.x; it.oz = it.z - h.z; });
+    near.forEach((it, i) => {
+      it.state = 'falling'; it.fallT = -0.25 - i * 0.04; it.ox = it.x - h.x; it.oz = it.z - h.z;
+      this.gridDrop(this.items[it.id] === it ? it.id : this.items.indexOf(it));
+      this.falling.push(it);
+    });
     return near.length;
   }
 
