@@ -5,8 +5,8 @@
 export const KINDS = {
   // Crumbs: grain, eggs and corn, laid by the thousand in fields between the farm's districts.
   grain: { r: 0.05, h: 0.06, name: 'grain', names: 'grains', crumb: true, worth: 0.1 },
-  egg: { r: 0.07, h: 0.16, name: 'egg', names: 'eggs', crumb: true, worth: 0.2 },
-  corn: { r: 0.08, h: 0.1, name: 'corn cob', names: 'corn cobs', crumb: true, worth: 0.3 },
+  egg: { r: 0.07, h: 0.16, name: 'egg', names: 'eggs', crumb: true, worth: 0.1 },
+  corn: { r: 0.08, h: 0.1, name: 'corn cob', names: 'corn cobs', crumb: true, worth: 0.15 },
   carrot: { r: 0.16, h: 0.14, name: 'carrot', names: 'carrots' },
   chick: { r: 0.2, h: 0.34, name: 'chick', names: 'chicks' },
   milk: { r: 0.25, h: 0.62, name: 'milk can', names: 'milk cans' },
@@ -16,12 +16,12 @@ export const KINDS = {
   hay: { r: 0.5, h: 0.72, name: 'hay bale', names: 'hay bales' },
   fence: { r: 0.55, h: 0.6, name: 'fence', names: 'fences' },
   barrow: { r: 0.65, h: 0.62, name: 'wheelbarrow', names: 'wheelbarrows' },
-  cow: { r: 0.78, h: 1.25, name: 'cow', names: 'cows' },
-  tractor: { r: 0.9, h: 1.25, name: 'tractor', names: 'tractors', tints: ['#ff4f5e', '#38c172', '#2f9bff'] },
-  haycart: { r: 1.12, h: 1.45, name: 'hay cart', names: 'hay carts' },
-  silo: { r: 1.38, h: 3.72, name: 'silo', names: 'silos' },
-  windmill: { r: 1.62, h: 3.5, name: 'windmill', names: 'windmills' },
-  barn: { r: 1.9, h: 3.1, name: 'barn', names: 'barns', star: true },
+  cow: { r: 0.78, h: 1.25, name: 'cow', names: 'cows', worth: 40 },
+  tractor: { r: 0.9, h: 1.25, name: 'tractor', names: 'tractors', tints: ['#ff4f5e', '#38c172', '#2f9bff'], worth: 60 },
+  haycart: { r: 1.12, h: 1.45, name: 'hay cart', names: 'hay carts', worth: 150 },
+  silo: { r: 1.38, h: 3.72, name: 'silo', names: 'silos', worth: 1000 },
+  windmill: { r: 1.62, h: 3.5, name: 'windmill', names: 'windmills', worth: 1400 },
+  barn: { r: 1.9, h: 3.1, name: 'barn', names: 'barns', star: true, worth: 1200 },
 };
 
 // Things in a straight row, all facing one way, so rows of crops read as rows.
@@ -60,8 +60,8 @@ export const LEVELS = [
     layout(b) {
       // Vegetable rows: four carrot beds, two at the far end and two either side of the middle,
       // and a short one by the start.
-      for (const [x0, x1, z0] of [[-12.2, -4.6, -16.6], [4.6, 12.2, -16.6], [-12.2, -4.6, 1.0], [4.6, 12.2, 1.0]]) bed(b, 'carrot', x0, x1, z0, 5, 16, 0.6);
-      bed(b, 'carrot', -3, 3, 12.6, 4, 12, 0.6);
+      b.scatter('carrot', 252);
+      b.one('silo', -8.4, -15.4); b.one('silo', 8.4, -15.4); b.one('windmill', -8.4, 2.2); b.one('windmill', 8.4, 2.2);
       // The hen yard: a pen of chicks in rings round a hay tower, its floor strewn with eggs.
       pen(b, 0, -7.5, 9, 8);
       b.stack(0, -7.5, ['hay', 'hay', 'hay']);
@@ -69,7 +69,7 @@ export const LEVELS = [
       b.field('egg', 0.3, [-4.1, -11.1, 4.1, -3.9]);
       // A second brood out in the open, near the start.
       b.stack(8, 11, ['hay', 'hay']);
-      b.ring('chick', 8, 11, 1.0, 7); b.ring('chick', 8, 11, 1.8, 12); b.ring('chick', 8, 11, 2.6, 17);
+      b.ring('chick', 8, 11, 1.0, 7); b.ring('chick', 8, 11, 1.8, 12);
       b.field('egg', 0.3, [4.4, 7.4, 11.6, 14.6], patch(8, 11, 0, 3.4));
       // The lamb pen.
       pen(b, -8, 11, 7.2, 6);
@@ -87,31 +87,31 @@ export const LEVELS = [
       b.stack(-2.6, 4.5, ['hay', 'hay', 'hay']); b.stack(2.6, 4.5, ['hay', 'hay']);
       b.grid('pumpkin', 0, 8.5, 6, 3, 0.75);
       b.field('corn', 0.34, [-4.2, 5.6, 4.2, 11.2], furrows(0.68, 0.5));
-      b.scatter('chick', 24, [-12, -2, 12, 16]);
+      b.scatter('chick', 30);
       b.one('tree', -12, 16.4); b.one('tree', 12, 16.4); b.one('tree', 12.1, -12.5); b.one('tree', -12.1, -4.2);
       for (const [x, z] of [[-6.5, -13], [2.4, -13.2], [6.5, 6.0], [-11.8, 5.6]]) b.one('grump', x, z);
       b.one('clock', -3.5, 15); b.one('gulp', 5.5, -13); b.one('magnet', -6.5, 6.5);
       // Grain in furrows over the rest of the farm.
-      b.field('grain', 0.33, null, furrows(1.2, 0.66));
+      b.field('grain', 0.32, null, furrows(1.2, 0.66));
     },
   },
   {
     world: 'farm', w: 28, d: 37, time: 100, goals: [['pumpkin', 130], ['hay', 25]],
     layout(b) {
-      // Pumpkin fields: four fields of pumpkins in rows, corn growing between them.
+      // Pumpkin fields: four fields of pumpkins in rows, corn growing between them, and strays everywhere.
       for (const [cx, cz] of [[-8.5, -13], [8.5, -13], [-8.5, 4.5], [8.5, 4.5]]) {
-        b.grid('pumpkin', cx, cz, 7, 5, 0.78);
+        b.grid('pumpkin', cx, cz, 5, 4, 1.1);
         b.field('corn', 0.39, [cx - 2.8, cz - 2.0, cx + 2.8, cz + 2.0]);
       }
       // The hay loft: a pen of hay towers, ringed with bales.
       pen(b, 0, -4, 10, 10);
       for (const x of [-1.6, 0, 1.6]) for (const z of [-4.8, -3.2]) b.stack(x, z, ['hay', 'hay', 'hay']);
-      b.ring('hay', 0, -4, 3.4, 12);
+      b.ring('hay', 0, -4, 3.4, 10);
       b.one('haycart', -3.2, 5.0, 0.2); b.one('haycart', 3.2, 5.0, -0.2);
       // The west yard: a silo and three cows; the east yard: lambs, piglets and a tractor.
       b.one('silo', -11.8, -4.5);
       row(b, 'cow', -8, -7.2, -8, -1.6, 3, 1.2);
-      b.grid('lamb', 10, -5, 3, 3, 1.0);
+      pen(b, 10, -5, 4.8, 4.8); b.grid('lamb', 10, -5, 3, 3, 1.0);
       row(b, 'piglet', 7.5, -1.2, 12.5, -1.2, 4);
       b.one('tractor', 10, -9, 0.4);
       // Near the start: carrot beds, milk cans, a brood of chicks round a tree in a ring of pumpkins.
@@ -123,6 +123,9 @@ export const LEVELS = [
       b.one('tractor', -5, 15, 0.3); b.one('tractor', 5, 15.5, -0.3);
       b.one('barrow', -2.5, 13.5, 1.2); b.one('barrow', 2.5, 13.5, 1.9);
       b.one('tree', -12.8, 17.2); b.one('tree', 12.8, -17.2);
+      // Two windmills and a second silo stand over the fields.
+      b.one('windmill', 0, -16.3, 0.4); b.one('windmill', 0, 12.5, 1.1); b.one('silo', 12.4, 7.6);
+      b.scatter('pumpkin', 40);
       b.scatter('chick', 20);
       for (const [x, z] of [[-4, -14.5], [12.4, -9.5], [-12.4, 1.2], [-4.6, 7.2]]) b.one('grump', x, z);
       b.one('clock', 0, 9.5); b.one('gulp', 0, -14); b.one('magnet', -12.5, 8);
@@ -141,8 +144,11 @@ export const LEVELS = [
       b.field('egg', 0.3, [4.0, -1.8, 13.0, 4.8]);
       // Between the pens: a lane of wheelbarrows, a carrot bed and pumpkin rows.
       row(b, 'barrow', 0, -15, 0, 3, 8, Math.PI / 2);
-      bed(b, 'carrot', -13, -4.5, -6.6, 3, 14, 0.6);
-      bed(b, 'pumpkin', 4.5, 13, -6.6, 3, 11, 0.75);
+      bed(b, 'carrot', -10.6, -4.5, -6.6, 3, 11, 0.6);
+      bed(b, 'pumpkin', 4.5, 10.6, -6.6, 3, 9, 0.75);
+      // Two silos at the ends of the beds, and two windmills over the tool yard.
+      b.one('silo', -13.4, -5.8); b.one('silo', 13.4, -5.8);
+      b.one('windmill', -8.5, 16.8, 0.3); b.one('windmill', 8.5, 16.8, -0.3);
       // The tool yard: wheelbarrows in rows, a hay cart, hay towers, milk cans, two tractors and a silo.
       row(b, 'barrow', -9, 8.5, 9, 8.5, 10, Math.PI / 2); row(b, 'barrow', -9, 10.5, 9, 10.5, 10, Math.PI / 2);
       b.field('corn', 0.35, [-10, 7.6, 10, 11.4]);
@@ -152,8 +158,8 @@ export const LEVELS = [
       b.one('tractor', -12.5, 16, 0.3); b.one('tractor', 12.5, 16, -0.3);
       b.one('silo', 12.6, 9.5);
       b.one('tree', -14, -18); b.one('tree', 14, -18);
-      b.scatter('barrow', 6, [-14, -17, 14, 16]);
-      b.scatter('chick', 10);
+      b.scatter('barrow', 4, [-14, -17, 14, 16]);
+      b.scatter('chick', 10); b.scatter('milk', 20); b.scatter('carrot', 30);
       for (const [x, z] of [[-1.8, -7.0], [13.8, 6.8], [-6, 7.0]]) b.one('grump', x, z);
       b.one('clock', 0, 6.5); b.one('gulp', -14, 9); b.one('magnet', 0, -17.5);
       b.field('grain', 0.3, null, furrows(1.2, 0.66));
@@ -163,12 +169,12 @@ export const LEVELS = [
     world: 'farm', w: 30, d: 40, time: 100, goals: [['tractor', 18], ['milk', 80]],
     layout(b) {
       // The dairy: milk cans by the churn-full, a herd of cows, and a silo ringed with more cans.
-      b.grid('milk', -10, -15.5, 7, 4, 0.62); b.grid('milk', -4.5, -15.5, 5, 4, 0.62);
+      b.grid('milk', -10, -15.5, 7, 4, 0.62); b.scatter('milk', 14);
       b.field('corn', 0.36, [-13, -18, -2.6, -13.6]);
       b.grid('cow', -9, -9.5, 4, 2, 1.9);
       b.one('silo', 9, -14);
       b.ring('milk', 9, -14, 2.3, 18); b.ring('milk', 9, -14, 3.0, 22);
-      b.grid('pumpkin', 0, -16, 8, 3, 0.75);
+      b.one('windmill', 0, -16.8, 0.5);
       // The tractor sheds: three rows of tractors, each with a wall of hay behind it.
       for (const z of [-1.5, 4.5, 10.5]) {
         row(b, 'hay', -6, z - 1.6, 6, z - 1.6, 11, Math.PI / 2);
@@ -176,8 +182,9 @@ export const LEVELS = [
       }
       // Beside the sheds: a lamb pen, piglets, more tractors and wheelbarrows.
       pen(b, -11, 4, 6.0, 7.2); b.grid('lamb', -11, 4, 3, 3, 1.1);
+      b.one('silo', 13.4, 0.2); b.one('silo', -13.4, -1.6);
       b.grid('piglet', 11, 4, 3, 3, 1.1);
-      b.one('tractor', 11, -2, 0.3); b.one('tractor', 11, 10, -0.3); b.one('tractor', -11, -3, 0.2); b.one('tractor', -11, 11.5, -0.2);
+      b.one('tractor', 11, 10, -0.3); b.one('tractor', -11, 11.5, -0.2);
       row(b, 'barrow', 7.5, -6, 13, -6, 3, Math.PI / 2);
       // By the start: carrot beds, a row of milk cans, chicks and a hay cart.
       bed(b, 'carrot', -9, -3, 14, 3, 10, 0.6); bed(b, 'carrot', 3, 9, 14, 3, 10, 0.6);
@@ -186,10 +193,10 @@ export const LEVELS = [
       b.field('egg', 0.3, [9.6, 13.6, 14.4, 18.4], patch(12, 16, 0, 2.3));
       b.one('haycart', -12.5, 16.5, 0.3);
       b.one('tree', 14, -19); b.one('tree', -14.2, -19.2);
-      b.scatter('chick', 16);
+      b.scatter('chick', 40); b.scatter('carrot', 30); b.scatter('pumpkin', 24);
       for (const [x, z] of [[-1, -8.5], [13, -8.5], [-7, 10.5], [7.5, 7.5]]) b.one('grump', x, z);
       b.one('clock', 0, 16); b.one('gulp', 0, -11.5); b.one('magnet', -14, -5.5);
-      b.field('grain', 0.3, null, furrows(1.2, 0.66));
+      b.field('grain', 0.28, null, furrows(1.2, 0.66));
     },
   },
   {
@@ -201,7 +208,7 @@ export const LEVELS = [
       b.one('silo', -9, -17); b.one('silo', 9, -17);
       b.one('haycart', -12.8, -17.5, 0.3); b.one('haycart', 12.8, -17.5, -0.3);
       // The fields: two pumpkin fields with corn between the rows, a carrot bed and a herd of cows.
-      b.grid('pumpkin', -9, -5, 8, 5, 0.78); b.grid('pumpkin', 9, -5, 8, 5, 0.78);
+      b.grid('pumpkin', -9, -5, 7, 5, 0.86); b.grid('pumpkin', 9, -5, 7, 5, 0.86);
       b.field('corn', 0.39, [-12.2, -7, -5.8, -3]); b.field('corn', 0.39, [5.8, -7, 12.2, -3]);
       bed(b, 'carrot', -4, 4, -10, 3, 14, 0.6);
       b.grid('cow', 0, -3, 2, 3, 2.0);
@@ -217,11 +224,12 @@ export const LEVELS = [
       b.one('windmill', -12.5, 17.8, 0);
       b.grid('milk', 8, 17.5, 6, 3, 0.62);
       row(b, 'barrow', -3, 17, 3, 17, 3, Math.PI / 2);
-      b.one('tree', -14.6, 0); b.one('tree', 14.6, 0);
-      b.scatter('chick', 20);
+      // Two more silos and a second windmill stand round the fields.
+      b.one('silo', 12.0, -10.5); b.one('silo', -11.5, -10.5); b.one('silo', 13.6, -0.6); b.one('windmill', -13.4, 0.2, 0.7); b.one('windmill', 12.5, 17.5, -0.4);
+      b.scatter('chick', 60); b.scatter('carrot', 65); b.scatter('milk', 40); b.scatter('lamb', 20); b.scatter('piglet', 20);
       for (const [x, z] of [[-5.5, -11.5], [5.5, -11.5], [-14.3, -11.0], [13.6, 2.2], [-6.0, 16.0]]) b.one('grump', x, z);
       b.one('clock', 0, 12); b.one('clock', -14.8, 12.5); b.one('gulp', -5, -20); b.one('magnet', 14.6, -11);
-      b.field('grain', 0.28, null, furrows(1.2, 0.7));
+      b.field('grain', 0.26, null, furrows(1.2, 0.7));
     },
   },
 ];
