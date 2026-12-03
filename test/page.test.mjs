@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { LEVELS, KINDS, WORLDS, buildLevel } from '../js/levels.js';
-import { Game, sizeToFit } from '../js/logic.js';
+import { Game, sizeToFit, STING_COST } from '../js/logic.js';
 import { Fx as RealFx } from '../js/fx.js';
 import { ZOOM_MIN, ZOOM_MAX } from '../js/camera.js';
 
@@ -88,7 +88,7 @@ async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200,
     addEventListener: listen(doc.on),
   });
   const deps = {
-    LEVELS, KINDS, WORLDS, buildLevel, Game, sizeToFit, ZOOM_MIN, ZOOM_MAX,
+    LEVELS, KINDS, WORLDS, buildLevel, Game, sizeToFit, STING_COST, ZOOM_MIN, ZOOM_MAX,
     Sound: function () { return sound; },
     Buzz: function () { return { tick() {}, on: true }; },
     Fx: function () {
@@ -121,7 +121,7 @@ async function load({ build = 'v1', stored = {}, live = 'v1', files = () => 200,
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`Date.now = () => __now(); const { LEVELS, KINDS, WORLDS, buildLevel, Game, sizeToFit, ZOOM_MIN, ZOOM_MAX, Sound, Buzz, Fx, Render, Driver } = __deps;\n${SRC}`,
+  vm.runInContext(`Date.now = () => __now(); const { LEVELS, KINDS, WORLDS, buildLevel, Game, sizeToFit, STING_COST, ZOOM_MIN, ZOOM_MAX, Sound, Buzz, Fx, Render, Driver } = __deps;\n${SRC}`,
     Object.assign(sandbox, { __now: () => now }));
   return page;
 }
