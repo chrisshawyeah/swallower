@@ -298,8 +298,10 @@ test('on a board of thousands only the things in view are drawn, each where it s
   const { r } = fakeRender();
   const game = benchGame(3000);
   r.load(game);
-  const crumbs = r.kinds.get(game.items.at(-1).kind);
-  assert.equal(crumbs.out, null, 'a crumb has no outline');
+  // The bench spreads the worlds' crumb kinds over the board: each kind is its own mesh.
+  const all = [...new Set(game.items.slice(-3000).map(it => it.kind))].map(k => r.kinds.get(k));
+  for (const c of all) assert.equal(c.out, null, 'a crumb has no outline');
+  const crumbs = { list: all.flatMap(c => c.list), get count() { return all.reduce((a, c) => a + c.mesh.count, 0); } };
   const m = new THREE.Matrix4(), p = new THREE.Vector3();
   const key = (x, z) => `${x.toFixed(3)},${z.toFixed(3)}`;
   const frame = () => {
@@ -307,11 +309,11 @@ test('on a board of thousands only the things in view are drawn, each where it s
     r.camera.updateMatrixWorld();
     r.showThings(r.camera); // what the scene does just before it is drawn
     const drawn = new Set();
-    for (let i = 0; i < crumbs.mesh.count; i++) { crumbs.mesh.getMatrixAt(i, m); drawn.add(key(m.elements[12], m.elements[14])); }
+    for (const c of all) for (let i = 0; i < c.mesh.count; i++) { c.mesh.getMatrixAt(i, m); drawn.add(key(m.elements[12], m.elements[14])); }
     return drawn;
   };
   let drawn = frame();
-  assert.ok(crumbs.mesh.count > 0 && crumbs.mesh.count < crumbs.list.length / 2, `${crumbs.mesh.count} of ${crumbs.list.length} drawn`);
+  assert.ok(crumbs.count > 0 && crumbs.count < crumbs.list.length / 2, `${crumbs.count} of ${crumbs.list.length} drawn`);
   // The hole runs up the board for three seconds, swallowing crumbs as it goes.
   for (let f = 0; f < 180; f++) { game.input(0.3, -1); game.step(1 / 60); drawn = frame(); }
   assert.ok(game.swallowed > 5, `${game.swallowed} swallowed`);
