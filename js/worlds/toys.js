@@ -17,7 +17,9 @@ export const KINDS = {
   bead: { r: 0.06, h: 0.08, name: 'bead', names: 'beads', crumb: true, worth: 0.1, tints: ['#ff5d73', '#ffd23f', '#3fc1ff', '#7be07b', '#b088ff'] },
   marble: { r: 0.08, h: 0.15, name: 'marble', names: 'marbles', crumb: true, worth: 0.1, tints: ['#4ecbff', '#ff6b9a', '#7ee081', '#ffe14d'] },
   confetti: { r: 0.07, h: 0.02, name: 'confetti', names: 'confetti', crumb: true, worth: 0.1, tints: ['#ff4f7a', '#ffd23f', '#3fc1ff', '#38c172', '#b088ff', '#ffffff'] },
-  // One new kind for each size from 2 to 11, so every size the hole grows to opens something.
+  // New kinds for sizes 2, 6, 8, 9, 10 and 11. The big toys are worth five to eight times their
+  // footprint: they hold most of a board's worth, so the hole stays small while it hunts the goals,
+  // and the first big toy it swallows is a jump.
   teddy: { r: 0.3, h: 0.66, name: 'teddy bear', names: 'teddy bears' },
   toyrocket: { r: 0.64, h: 1.6, worth: 50, name: 'toy rocket', names: 'toy rockets' },
   rockhorse: { r: 0.95, h: 1.45, worth: 160, name: 'rocking horse', names: 'rocking horses' },
@@ -175,7 +177,7 @@ export const LEVELS = [
   {
     world: 'toys', w: 21, d: 30, time: 140, goals: [['stacker', 45], ['toybox', 12]],
     layout(b) {
-      // The shelves along the far wall: piles of toy boxes, a row of ring stacks, a row of cars.
+      // The shelves along the far wall: toy boxes with toys piled on them, a row of ring stacks, a row of cars.
       b.stack(-8.4, -13.6, ['toybox', 'drum', 'stacker']);
       b.stack(-4.2, -13.6, ['toybox', 'robot', 'car']);
       b.stack(0, -13.6, ['toybox', 'robot', 'drum']);
@@ -189,7 +191,8 @@ export const LEVELS = [
       b.ring('toyrocket', 5.4, -2.0, 3.0, 4, 0.5);
       // The ring stack garden: a spiral of them.
       b.spiral('stacker', -5.4, -2.0, 0.9, 3.4, 1.3, 10);
-      // The playroom below: toy box piles, block towns, ducks, balls.
+      // The playroom below: toy boxes topped with ring stacks, block towns, ducks, balls; the other
+      // toy boxes lie about the room.
       b.stack(-7.0, 9.6, ['toybox', 'stacker']);
       b.stack(7.0, 9.6, ['toybox', 'stacker']);
       town(b, -6.6, 5.0, 2, 3, 1.0, 2, 3);
