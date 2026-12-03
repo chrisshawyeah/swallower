@@ -94,8 +94,8 @@ export default ({ THREE, S, C, B, T, K, W, flat, stripes, P = (w, h, d) => new T
     .add(P(0.14, 0.05, 0.04), W, [0, 0.04, 0.3]),
   // A red and white life ring lying flat.
   lifebuoy: s => s.add(new THREE.TorusGeometry(0.27, 0.085, 6, 16), bands(8, '#ff4f5e', '#ffffff'), [0, 0.085, 0], [Math.PI / 2, 0, 0]),
-  // A cool box: a tinted tub, a white lid and a white handle.
-  coolbox: s => s
+  // An ice chest: a tinted tub, a white lid and a white handle.
+  icechest: s => s
     .add(B(0.66, 0.36, 0.44, 0.06), W, [0, 0.18, 0])
     .add(B(0.7, 0.09, 0.48, 0.04), '#ffffff', [0, 0.4, 0])
     .add(P(0.36, 0.05, 0.05), '#ffffff', [0, 0.47, 0])

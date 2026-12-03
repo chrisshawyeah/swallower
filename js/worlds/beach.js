@@ -19,7 +19,7 @@ export const KINDS = {
   crab: { r: 0.2, h: 0.18, name: 'crab', names: 'crabs', tints: ['#ff5d4a', '#ff8a3d', '#e8455f'] },
   spade: { r: 0.33, h: 0.08, name: 'spade', names: 'spades', tints: ['#ff4f5e', '#2f9bff', '#ffb627', '#38c172'] },
   lifebuoy: { r: 0.38, h: 0.17, name: 'life ring', names: 'life rings' },
-  coolbox: { r: 0.45, h: 0.5, name: 'cool box', names: 'cool boxes', tints: ['#2f9bff', '#ff4f5e', '#38c172'] },
+  icechest: { r: 0.45, h: 0.5, name: 'ice chest', names: 'ice chests', tints: ['#2f9bff', '#ff4f5e', '#38c172'] },
   windbreak: { r: 0.95, h: 1.0, name: 'windbreak', names: 'windbreaks' },
   rowboat: { r: 1.1, h: 0.75, name: 'rowing boat', names: 'rowing boats', tints: ['#2f9bff', '#ff4f5e', '#ffffff'] },
   snackshack: { r: 1.65, h: 3.3, name: 'snack shack', names: 'snack shacks', star: true },
@@ -89,7 +89,7 @@ export const LEVELS = [
       b.scatter('beachball', 12, [-10, -9, 10, 13]);
       b.scatter('crab', 8);
       b.scatter('spade', 6);
-      b.scatter('coolbox', 4);
+      b.scatter('icechest', 4);
       b.scatter('lifebuoy', 3);
     },
   },
@@ -114,7 +114,7 @@ export const LEVELS = [
       b.line('beachball', -5, -0.8, -5, 4.8, 6);
       b.line('beachball', 5, -0.8, 5, 4.8, 6);
       b.line('bucket', -4.0, 2.0, 4.0, 2.0, 11);
-      b.stack(-5.9, 2.0, ['coolbox', 'coolbox']); b.stack(5.9, 2.0, ['coolbox', 'coolbox']);
+      b.stack(-5.9, 2.0, ['icechest', 'icechest']); b.stack(5.9, 2.0, ['icechest', 'icechest']);
       b.grid('beachball', 0, 0.3, 5, 2, 0.8);
       b.grid('bucket', 0, 3.7, 5, 2, 0.8);
       b.field('sanddollar', 0.24, [-4.7, -1.2, 4.7, 5.2]);
@@ -138,7 +138,7 @@ export const LEVELS = [
       b.scatter('bucket', 18, [-11, 6.5, 11, 16]);
       b.scatter('spade', 10);
       b.scatter('lifebuoy', 8);
-      b.scatter('coolbox', 2);
+      b.scatter('icechest', 2);
       b.scatter('shell', 22, [-11, -4, 11, 16]);
       b.field('sanddollar', 0.5, [-12, 6.2, 12, 17], (x, z) => Math.abs(((x * 0.7 + z) % 2.4 + 2.4) % 2.4 - 1.2) < 0.4);
     },
@@ -161,17 +161,17 @@ export const LEVELS = [
       // The chair hire: two stacks of four deck chairs.
       b.stack(-6.3, 10.2, ['chair', 'chair', 'chair', 'chair']); b.stack(6.3, 10.2, ['chair', 'chair', 'chair', 'chair']);
       // The boat ramp at the far end: a stripe of pebbles down to the sea, rowing boats either side,
-      // life rings along its edges and a boat loaded with a cool box, a life ring and a bucket.
+      // life rings along its edges and a boat loaded with an ice chest, a life ring and a bucket.
       b.field('pebble', 0.2, [-3.0, -16.5, 3.0, -10.6], (x, z) => (((z * 2) % 2) + 2) % 2 < 1.3);
-      b.stack(0, -13.6, ['rowboat', 'coolbox', 'lifebuoy', 'bucket'], 0);
+      b.stack(0, -13.6, ['rowboat', 'icechest', 'lifebuoy', 'bucket'], 0);
       b.one('rowboat', -6.2, -14.2, 0); b.one('rowboat', 6.2, -14.2, 0);
       b.one('rowboat', -10.6, -13.4, 0.3); b.one('rowboat', 10.6, -13.4, -0.3);
       b.line('lifebuoy', -3.6, -15.8, -3.6, -11.2, 4); b.line('lifebuoy', 3.6, -15.8, 3.6, -11.2, 4);
       b.wave('shell', -10.6, 0.2, 12, -12, 12);
       b.field('pebble', 0.22, [-13, -16.5, 13, -10.2], (x, z) => Math.abs(x) > 3.2 && Math.sin(x * 1.3) > -0.3);
-      // The near end: a snack shack ringed by cool boxes, a windbreak, surfboards and sandcastles.
+      // The near end: a snack shack ringed by ice chests, a windbreak, surfboards and sandcastles.
       b.one('snackshack', -9.2, 12.4, 0);
-      b.arc('coolbox', -9.2, 12.4, 2.6, 5, -0.25, 0.45);
+      b.arc('icechest', -9.2, 12.4, 2.6, 5, -0.25, 0.45);
       b.one('windbreak', 9.4, 13.8, 0);
       b.line('surf', 11.8, 9.0, 11.8, 12.6, 3);
       b.one('sandcastle', -2.4, 9.8); b.one('sandcastle', 2.4, 9.8);
@@ -186,7 +186,7 @@ export const LEVELS = [
       b.scatter('spade', 8);
       b.scatter('shell', 34);
       b.scatter('lifebuoy', 6);
-      b.scatter('coolbox', 4);
+      b.scatter('icechest', 4);
     },
   },
   {
@@ -224,7 +224,7 @@ export const LEVELS = [
       b.scatter('crab', 16);
       b.scatter('spade', 10);
       b.scatter('lifebuoy', 6);
-      b.scatter('coolbox', 5);
+      b.scatter('icechest', 5);
       b.scatter('shell', 16, [-12, 0, 12, 17]);
       b.field('pebble', 0.4, [-13, 11.8, 13, 17.5]);
     },
@@ -255,7 +255,7 @@ export const LEVELS = [
       b.spiral('beachball', -9.0, -1.0, 1.25, 3.2, 1.3, 8);
       b.spiral('beachball', 9.0, 6.0, 1.25, 3.2, 1.3, 8);
       b.one('sandcastle', -9.0, -1.0); b.one('sandcastle', 9.0, 6.0);
-      // The sand either side: surfboards, crabs and starfish, cool boxes and a field of pebbles in
+      // The sand either side: surfboards, crabs and starfish, ice chests and a field of pebbles in
       // waves.
       b.line('surf', -11.8, 9.0, -11.8, 14.0, 4); b.line('surf', 11.8, -2.4, 11.8, 1.8, 3);
       b.ring('starfish', -8.4, 12.0, 1.6, 9); b.ring('crab', 9.4, 13.6, 1.6, 9);
@@ -268,7 +268,7 @@ export const LEVELS = [
       b.scatter('crab', 18);
       b.scatter('shell', 32);
       b.scatter('spade', 10);
-      b.scatter('coolbox', 6);
+      b.scatter('icechest', 6);
       b.scatter('chair', 4);
       b.scatter('lifebuoy', 6);
     },
