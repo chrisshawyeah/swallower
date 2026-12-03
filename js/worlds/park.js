@@ -32,7 +32,7 @@ export const KINDS = {
 
 export const LEVELS = [
   {
-    world: 'park', w: 12, d: 20, time: 20, goals: [['apple', 60], ['flowerpot', 12]],
+    world: 'park', w: 12, d: 20, time: 25, goals: [['apple', 60], ['flowerpot', 12]],
     layout(b) {
       // Picnic rings at the top: apples in the middle, cupcakes round them, juice boxes outside,
       // and four small rings in the corners.
@@ -44,18 +44,19 @@ export const LEVELS = [
         b.ring('juice', x, -4.0, 0.85, 8); b.one('apple', x, -4.0);
       }
       // Two orchards of apples, a path of apples between them and juice boxes down the sides.
-      b.grid('apple', -3.2, 0.2, 5, 6, 0.56);
-      b.grid('apple', 3.2, 0.2, 5, 6, 0.56);
+      b.grid('apple', -3.2, 0.2, 5, 5, 0.56);
+      b.grid('apple', 3.2, 0.2, 5, 5, 0.56);
       b.line('apple', 0, -2.8, 0, 2.4, 7);
-      b.line('juice', -5.3, -2.0, -5.3, 3.0, 7);
-      b.line('juice', 5.3, -2.0, 5.3, 3.0, 7);
-      b.wave('cupcake', 3.6, 0.35, 15, -5.2, 5.2);
-      // The flower garden by the start: two beds of flower pots, petals fallen in them.
-      for (const x of [-3.4, 3.4]) { b.ring('flowerpot', x, 6.4, 1.25, 8); b.one('flowerpot', x, 6.4); }
+      b.line('juice', -5.3, -2.0, -5.3, 3.0, 8);
+      b.line('juice', 5.3, -2.0, 5.3, 3.0, 8);
+      b.wave('cupcake', 3.6, 0.35, 18, -5.2, 5.2);
+      // The flower garden by the start: two beds of flower pots, petals fallen in them, and more
+      // pots left out by the orchards and in the top corners.
+      for (const x of [-3.4, 3.4]) { b.ring('flowerpot', x, 6.4, 1.25, 4, Math.PI / 4); b.one('flowerpot', x, 6.4); b.one('flowerpot', x * 1.53, -9.2); b.one('flowerpot', x * 0.3, -3.3); }
       const bed = (x, z) => Math.hypot(Math.abs(x) - 3.4, z - 6.4) < 1.9;
       b.field('petal', 0.24, [-5.4, 4.6, 5.4, 8.4], bed);
-      // Crumbs everywhere else.
-      b.field('crumb', 0.37, null, (x, z) => !bed(x, z));
+      // Crumbs everywhere else, but for a clear patch of grass where the hole starts.
+      b.field('crumb', 0.37, null, (x, z) => !bed(x, z) && Math.hypot(x, z - 9) > 1.9);
     },
   },
   {
@@ -65,12 +66,12 @@ export const LEVELS = [
       b.stack(0, -5.2, ['donut', 'cupcake', 'cupcake', 'cupcake']);
       b.spiral('cupcake', 0, -5.2, 0.62, 3.4, 3, 64);
       b.ring('donut', 0, -5.2, 4.1, 30);
-      b.line('cupcake', -6.1, -9.6, -6.1, -2.6, 10);
-      b.line('cupcake', 6.1, -9.6, 6.1, -2.6, 10);
+      b.line('donut', -6.1, -9.6, -6.1, -2.6, 10);
+      b.line('donut', 6.1, -9.6, 6.1, -2.6, 10);
       // Four juice stands: a basket with juice boxes piled on it, more juice round it.
       for (const [x, z] of [[-4.6, 0.4], [4.6, 0.4], [-4.6, 3.8], [4.6, 3.8]]) {
         b.stack(x, z, ['basket', 'juice', 'juice']);
-        b.ring('juice', x, z, 0.82, 10);
+        b.ring('juice', x, z, 0.82, 5);
       }
       // The lawn: apples between the stands, rows of cupcakes, beds of flower pots by the start.
       b.grid('apple', 0, 2.2, 5, 4, 0.55);
@@ -101,27 +102,27 @@ export const LEVELS = [
       // The bench square in the middle: benches round a block of donuts.
       for (const x of [-1.8, 0, 1.8]) { b.one('bench', x, -1.1, 0); b.one('bench', x, 4.1, Math.PI); }
       for (const z of [0.6, 2.4]) { b.one('bench', -2.8, z, Math.PI / 2); b.one('bench', 2.8, z, -Math.PI / 2); }
-      b.grid('donut', 0, 1.5, 5, 5, 0.6);
+      b.grid('donut', 0, 1.5, 4, 4, 0.6);
       // The lamp-lit loop round it: lamp posts in a ring between two rings of donuts.
       b.ring('lamppost', 0, 1.5, 5.5, 12, Math.PI / 12);
       b.ring('donut', 0, 1.5, 4.8, 32);
-      b.ring('donut', 0, 1.5, 6.15, 38);
+      b.ring('apple', 0, 1.5, 6.15, 38);
       // The lawn by the start: rows of cupcakes and juice boxes, baskets in the corners.
       b.line('cupcake', -7.4, -2.5, -7.4, 6.5, 14);
       b.line('juice', 7.4, -2.5, 7.4, 6.5, 14);
       for (const s of [-1, 1]) { b.one('basket', s * 6.6, 9.8); b.one('shrub', s * 4.4, 10.6); b.ring('flowerpot', s * 5.4, 8.6, 0.7, 6); }
-      b.scatter('sandwich', 12, [-7.5, -3, 7.5, 11]);
+      b.scatter('sandwich', 22, [-7.5, -3, 7.5, 11]);
       const strip = (x, z) => z > -5.2 && z < -2.6;
       b.field('acorn', 0.36, [-8, -5.2, 8, -2.6]);
       b.field('crumb', 0.34, null, (x, z) => !heart(x, z) && !strip(x, z));
     },
   },
   {
-    world: 'park', w: 17, d: 25, time: 35, goals: [['sandwich', 75], ['tree', 12]],
+    world: 'park', w: 17, d: 25, time: 40, goals: [['sandwich', 75], ['tree', 12]],
     layout(b) {
       // The grove at the top: a ring of trees round a picnic of sandwiches, rows of trees and bushes
       // down each side, acorns under them all.
-      b.ring('tree', 0, -7.4, 3.0, 8);
+      b.ring('tree', 0, -7.4, 3.0, 6);
       b.stack(0, -7.4, ['basket', 'sandwich', 'sandwich']);
       b.ring('sandwich', 0, -7.4, 1.6, 10);
       for (const s of [-1, 1]) {
@@ -137,8 +138,8 @@ export const LEVELS = [
       b.wave('juice', 0.9, 0.35, 18, -7.4, 7.4);
       // The sandwich lawn: two blocks of sandwiches, piled picnic baskets between them, cool boxes
       // and benches by the paths, lamp posts down the middle.
-      b.grid('sandwich', -4.4, 5.2, 5, 5, 0.72);
-      b.grid('sandwich', 4.4, 5.2, 5, 5, 0.72);
+      b.grid('sandwich', -4.4, 5.2, 4, 5, 0.72);
+      b.grid('sandwich', 4.4, 5.2, 4, 5, 0.72);
       for (const z of [3.0, 5.2, 7.4]) b.stack(0, z, ['basket', 'sandwich', 'sandwich']);
       for (const s of [-1, 1]) {
         b.one('coolbox', s * 7.6, 2.8); b.one('coolbox', s * 7.6, 7.6);
@@ -146,7 +147,7 @@ export const LEVELS = [
         b.one('lamppost', s * 1.8, 2.6); b.one('lamppost', s * 1.8, 7.8);
         b.line('cupcake', s * 7.8, 4.0, s * 7.8, 6.4, 4);
       }
-      b.scatter('donut', 18, [-8, 2, 8, 12]);
+      b.scatter('donut', 28, [-8, 2, 8, 12]);
       b.scatter('apple', 20, [-8, 2, 8, 12]);
       b.scatter('cupcake', 14, [-8, 2, 8, 12]);
       b.scatter('juice', 14, [-8, 2, 8, 12]);
@@ -154,19 +155,19 @@ export const LEVELS = [
     },
   },
   {
-    world: 'park', w: 19, d: 27, time: 30, goals: [['apple', 100], ['cart', 2]],
+    world: 'park', w: 19, d: 27, time: 45, goals: [['apple', 100], ['cart', 2]],
     layout(b) {
       // The picnic hill at the top: a fountain, picnic tables laid with baskets and food, a swing
       // and a seesaw on each side, donuts and cupcakes in rings round the fountain.
       b.one('fountain', 0, -9.4, 0);
-      b.ring('donut', 0, -9.4, 2.15, 18);
+      b.ring('apple', 0, -9.4, 2.15, 18);
       b.ring('cupcake', 0, -9.4, 2.75, 22, 0.1);
       for (const s of [-1, 1]) {
         b.stack(s * 4.6, -11.2, ['table', 'basket', 'sandwich', 'apple'], 0);
         b.stack(s * 4.6, -7.4, ['table', 'basket', 'sandwich', 'apple'], 0);
         b.one('swingset', s * 8.1, -12.0, Math.PI / 2);
         b.one('seesaw', s * 7.9, -8.6, Math.PI / 2);
-        b.line('juice', s * 3.35, -13.1, s * 3.35, -5.6, 10);
+        b.line('apple', s * 3.35, -13.1, s * 3.35, -5.6, 7);
         b.grid('sandwich', s * 7.9, -5.4, 2, 2, 0.7);
       }
       b.wave('juice', -4.9, 0.3, 22, -6.6, 6.6);
@@ -180,19 +181,19 @@ export const LEVELS = [
         b.ring('cupcake', s * 5.0, 0.4, 1.9, 14);
         b.one('coolbox', s * 7.6, -3.85);
       }
-      b.wave('apple', 4.9, 0.25, 30, -8.8, 8.8);
+      b.wave('cupcake', 4.9, 0.25, 30, -8.8, 8.8);
       // The orchard by the start: trees with rings of apples round them, apple blocks between.
       for (const [x, z] of [[-6.4, 6.8], [0, 6.8], [6.4, 6.8], [-6.4, 10.6], [6.4, 10.6]]) {
         b.one('tree', x, z);
         b.ring('apple', x, z, 1.05, 9);
       }
-      b.grid('apple', -3.2, 8.7, 4, 4, 0.5);
-      b.grid('apple', 3.2, 8.7, 4, 4, 0.5);
+      b.grid('cupcake', -3.2, 8.7, 4, 4, 0.5);
+      b.grid('juice', 3.2, 8.7, 4, 4, 0.5);
       for (const s of [-1, 1]) { b.one('shrub', s * 3.4, 12.2); b.ring('flowerpot', s * 8.4, 8.7, 0.6, 4); }
       b.one('gulp', -8.4, -1.0); b.one('gulp', 8.4, 6.0);
       b.scatter('basket', 6, [-9, -6, 9, 12]);
       b.scatter('sandwich', 16, [-9, -6, 9, 12]);
-      b.scatter('donut', 12, [-9, -6, 9, 12]);
+      b.scatter('donut', 22, [-9, -6, 9, 12]);
       const hill = (x, z) => Math.abs(x) < 3.2 && z > -12.6 && z < -6.2 && Math.hypot(x, z + 9.4) > 3.1;
       b.field('acorn', 0.36, [-9.5, 5.4, 9.5, 13.5]);
       b.field('petal', 0.26, [-3.2, -12.6, 3.2, -6.2], hill);
