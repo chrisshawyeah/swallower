@@ -3,14 +3,17 @@
 //   node tools/difficulty.mjs          a table
 //   node tools/difficulty.mjs --json   the same as JSON (the README's table comes from it)
 //   node tools/difficulty.mjs --suggest  also the clock each level would need for its target margin
+//   node tools/difficulty.mjs --levels 16-20  only those levels (apply-clocks.mjs wants all 20)
 import { LEVELS, buildLevel } from '../js/levels.js';
 import { playLevel } from '../js/bot.js';
 import { sizeToFit, valueOf, needFor, need0For } from '../js/logic.js';
 import { KINDS } from '../js/levels.js';
 
 const suggest = process.argv.includes('--suggest');
+const only = process.argv[process.argv.indexOf('--levels') + 1]?.match(/^(\d+)-(\d+)$/);
+const [first, last] = process.argv.includes('--levels') && only ? [only[1] - 1, +only[2]] : [0, LEVELS.length];
 const rows = [], long = [];
-for (let n = 0; n < LEVELS.length; n++) {
+for (let n = first; n < Math.min(last, LEVELS.length); n++) {
   const lv = buildLevel(n);
   // The table is played on the level's own clock. With --suggest the players also play with all the
   // time they need, to measure how long each level takes.
