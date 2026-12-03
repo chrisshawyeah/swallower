@@ -86,7 +86,8 @@ export const LEVELS = [
   {
     world: 'park', w: 16, d: 23, time: 30, goals: [['donut', 75], ['bench', 8]],
     layout(b) {
-      // The heart garden at the top: a heart of donuts round a ring of them, flower pots and petals inside.
+      // The heart garden at the top: a heart of donuts round a ring of them, flower pots and petals
+      // inside.
       b.heart('donut', 0, -8.4, 3.2, 26);
       b.ring('donut', 0, -7.6, 1.0, 10);
       b.one('flowerpot', 0, -7.6);
@@ -103,7 +104,7 @@ export const LEVELS = [
       for (const x of [-1.8, 0, 1.8]) { b.one('bench', x, -1.1, 0); b.one('bench', x, 4.1, Math.PI); }
       for (const z of [0.6, 2.4]) { b.one('bench', -2.8, z, Math.PI / 2); b.one('bench', 2.8, z, -Math.PI / 2); }
       b.grid('donut', 0, 1.5, 4, 4, 0.6);
-      // The lamp-lit loop round it: lamp posts in a ring between two rings of donuts.
+      // The lamp-lit loop round it: lamp posts in a ring between a ring of donuts and one of apples.
       b.ring('lamppost', 0, 1.5, 5.5, 12, Math.PI / 12);
       b.ring('donut', 0, 1.5, 4.8, 32);
       b.ring('apple', 0, 1.5, 6.15, 38);
@@ -158,7 +159,8 @@ export const LEVELS = [
     world: 'park', w: 19, d: 27, time: 45, goals: [['apple', 100], ['cart', 2]],
     layout(b) {
       // The picnic hill at the top: a fountain, picnic tables laid with baskets and food, a swing
-      // and a seesaw on each side, donuts and cupcakes in rings round the fountain.
+      // and a seesaw on each side, apples and cupcakes in rings round the fountain and apples in
+      // rows beside it.
       b.one('fountain', 0, -9.4, 0);
       b.ring('apple', 0, -9.4, 2.15, 18);
       b.ring('cupcake', 0, -9.4, 2.75, 22, 0.1);
@@ -182,7 +184,8 @@ export const LEVELS = [
         b.one('coolbox', s * 7.6, -3.85);
       }
       b.wave('cupcake', 4.9, 0.25, 30, -8.8, 8.8);
-      // The orchard by the start: trees with rings of apples round them, apple blocks between.
+      // The orchard by the start: trees with rings of apples round them, cupcakes and juice boxes
+      // laid out between.
       for (const [x, z] of [[-6.4, 6.8], [0, 6.8], [6.4, 6.8], [-6.4, 10.6], [6.4, 10.6]]) {
         b.one('tree', x, z);
         b.ring('apple', x, z, 1.05, 9);
