@@ -272,8 +272,8 @@ function handle(events) {
     } else if (e.type === 'ouch') {
       sound.ouch(); buzz.tick(0);
       fx.word('Ouch!', '#c58cff', 48);
-      { const c = holeOnScreen(); fx.pop(c.x, c.y - c.r * 0.9, e.shrank ? 'Size down' : 'Spat out!', 'bad'); if (e.lostGoals) fx.pop(c.x + 40, c.y - c.r * 0.9 - 30, `−${e.lostGoals}`, 'bad'); }
-      for (const kind of e.kinds) bumpGoal(kind);
+      // It costs time, never size: the seconds it took float up from the hole.
+      if (e.took > 0) { const c = holeOnScreen(); fx.pop(c.x, c.y - c.r * 0.9, `−${Math.round(e.took)} s`, 'bad'); }
       markReady();
     } else if (e.type === 'pickup') {
       sound.pickup(); buzz.tick(0);

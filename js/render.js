@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { KINDS, WORLDS, rng } from './levels.js';
 import { geometryFor } from './models.js';
-import { FALL_TIME, MAX_SIZE, POP_TIME } from './logic.js';
+import { FALL_TIME, MAX_SIZE } from './logic.js';
 
 const PITCH = THREE.MathUtils.degToRad(56); // the camera looks down this steeply
 const FOV = 38;
@@ -392,15 +392,15 @@ export class Render {
     this.meterU.uProgress.value = game.meter();
     this.meterU.uFlash.value = this.flash;
     this.meter.visible = h.size < MAX_SIZE;
-    this.rimMat.color.set(h.stunT > 0 ? '#9a5cf5' : h.gulpT > 0 ? '#ffd23f' : this.world.lip);
+    this.rimMat.color.set(h.gulpT > 0 ? '#ffd23f' : this.world.lip);
     // The eyes: pupils toward where the hole is heading (or toward the camera when still), a blink
-    // every few seconds, a squint when a prickle ball stings, wide open with a Gobble Star.
+    // every few seconds, wide open with a Gobble Star.
     const hs = Math.hypot(h.vx, h.vz), look = Math.min(1, hs / 2);
     const lx = hs > 0.05 ? (h.vx / hs) * look : 0, lz = hs > 0.05 ? (h.vz / hs) * look : 0;
     for (const p of this.pupils) p.position.set(lx * 0.11, 0.03 - lz * 0.07, 0.16 + Math.max(0, lz) * 0.04);
     this.blink -= dt;
     if (this.blink < -0.13) this.blink = 2.5 + Math.random() * 2.5;
-    const open = h.stunT > 0 ? 0.35 : this.blink < 0 ? 0.12 : 1;
+    const open = this.blink < 0 ? 0.12 : 1;
     const wide = h.gulpT > 0 ? 1.25 : 1;
     for (const e of this.eyes.children) e.scale.set(wide, open * wide, wide);
     this.eyes.position.y = 0.04 * Math.sin(this.time * 3) + this.squash * 0.1;
@@ -440,21 +440,21 @@ export class Render {
             tmpQ.premultiply(tmpQ2);
           }
         }
-        let px = it.x, pz = it.z;
-        if (it.popT > 0 && it.state === 'ground') {
-          // Coughed up: it flies in an arc from the hole to where it lands.
-          const k = 1 - it.popT / POP_TIME;
-          px = it.px + (it.x - it.px) * k; pz = it.pz + (it.z - it.pz) * k;
-          y += Math.sin(k * Math.PI) * (1 + Math.hypot(it.x - it.px, it.z - it.pz) * 0.35);
-          sc *= 0.5 + 0.5 * Math.min(1, k * 2);
+        // A thing in a stack stands on what is under it, and drops softly when that goes.
+        if (it.on != null || it.ly) {
+          let want = 0;
+          for (let s = it.on; s != null; s = this.items[s].on) want += KINDS[this.items[s].kind].h;
+          it.ly = it.ly === undefined ? want : it.ly + (want - it.ly) * (1 - Math.exp(-dt * 14));
+          if (it.ly < 1e-3) it.ly = 0;
+          y += it.ly;
         }
-        tmpP.set(px, y, pz);
+        tmpP.set(it.x, y, it.z);
         tmpS.setScalar(sc);
         tmpM.compose(tmpP, tmpQ, tmpS);
         mesh.setMatrixAt(it.slot, tmpM);
         // Its shadow, while it stands on the ground.
-        const on = (it.state === 'ground' && !(it.popT > 0)) || (it.state === 'falling' && it.fallT <= 0);
-        const s = on ? it.r * 2.5 : 0;
+        const down = it.on == null && (it.state === 'ground' || (it.state === 'falling' && it.fallT <= 0));
+        const s = down ? it.r * 2.5 : 0;
         tmpM.makeScale(s || 1e-4, 1, s || 1e-4).setPosition(it.x, 0.01, it.z);
         this.shadows.setMatrixAt(si++, tmpM);
       }

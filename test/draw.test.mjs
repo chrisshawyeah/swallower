@@ -150,16 +150,16 @@ test('the floor far below and its shadow are cut across the whole shaft, as the 
     const sh = toon();
     m.onBeforeCompile(sh);
     assert.match(sh.fragmentShader, /discard/);
-    // A Size 1 shaft ends 1.2 m down, far above them: a cut there shows the sky under the board's edge.
+    // A Size 1 shaft ends 0.7 m down, far above them: a cut there shows the sky under the board's edge.
     assert.equal(sh.uniforms.uHole?.value.z, 0);
-    // From Size 8 the shaft goes past them. Its wall reaches all but a hair of its radius, so a cut
+    // From Size 11 the shaft goes past them. Its wall reaches all but a hair of its radius, so a cut
     // any narrower shows a pale arc.
-    game.hole.R = radiusOf(8);
+    game.hole.R = radiusOf(11);
     r.update(0, game);
     assert.equal(sh.uniforms.uHole.value.z, game.hole.R);
-    game.hole.R = radiusOf(7);
+    game.hole.R = radiusOf(10);
     r.update(0, game);
-    assert.equal(sh.uniforms.uHole.value.z, 0, 'a Size 7 shaft ends 3.6 m down');
+    assert.equal(sh.uniforms.uHole.value.z, 0, 'a Size 10 shaft ends 3.7 m down');
   }
 });
 

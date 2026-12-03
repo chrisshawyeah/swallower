@@ -2,15 +2,17 @@
 // pickups, winning and losing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, radiusOf, sizeToFit, valueOf, needFor, FIT, STAR3, STAR2, starsFor, CLOCK_ADD, BIG_GULP, MAX_SIZE, SPIT, EDGE } from '../js/logic.js';
+import { Game, radiusOf, sizeToFit, valueOf, FIT, STAR3, STAR2, starsFor, CLOCK_ADD, BIG_GULP, MAX_SIZE, EDGE, speedFor, shareOf, SCREENS_A_SECOND, STING_COST } from '../js/logic.js';
 
-// A game on level 1 with its board emptied, to place things by hand.
+// A game on level 1 with its board emptied, to place things by hand, and one goal: 10 apples (so
+// these rules do not hang on how level 1 is laid out).
 function bare(n = 0) {
   const g = new Game(n);
   for (const it of g.items) it.state = 'gone';
+  g.goals = [{ kind: 'apple', count: 10, got: 0 }];
+  g.goalKinds = new Set(['apple']);
   // One cupcake far off in a corner, so the hole never finds the board bare (it would grow).
-  const c = g.items.find(it => it.kind === 'cupcake');
-  Object.assign(c, { state: 'ground', x: -g.w / 2 + 0.4, z: -g.d / 2 + 0.4 });
+  put(g, 'cupcake', -g.w / 2 + 0.4, -g.d / 2 + 0.4);
   return g;
 }
 function put(g, kind, x, z) {
@@ -24,14 +26,14 @@ const KINDS_R = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.r
 const run = (g, secs, x = 0, z = 0) => { const ev = []; for (let t = 0; t < secs; t += 1 / 60) { g.input(x, z); ev.push(...g.step(1 / 60)); } return ev; };
 
 test('each size is 20% wider, and the sizes that take the showpieces', () => {
-  assert.equal(radiusOf(1), 0.5);
+  assert.equal(radiusOf(1), 0.3);
   assert.ok(Math.abs(radiusOf(2) / radiusOf(1) - 1.2) < 1e-9);
   assert.equal(sizeToFit('apple'), 1);
-  assert.equal(sizeToFit('bench'), 4);
-  assert.equal(sizeToFit('cart'), 7);
-  assert.equal(sizeToFit('bed'), 8);
-  assert.equal(sizeToFit('hut'), 7);
-  assert.equal(sizeToFit('barn'), 9);
+  assert.equal(sizeToFit('bench'), 6);
+  assert.equal(sizeToFit('cart'), 10);
+  assert.equal(sizeToFit('bed'), 11);
+  assert.equal(sizeToFit('hut'), 10);
+  assert.equal(sizeToFit('barn'), 12);
   for (const kind of Object.keys(KINDS)) assert.ok(sizeToFit(kind) <= MAX_SIZE, `${kind} fits some size`);
 });
 
@@ -50,7 +52,7 @@ test('a thing that fits falls in once its middle is over the hole, and counts at
   assert.equal(apple.state, 'gone');
 });
 
-test('near the rim a thing is drawn in; a prickle ball only rolls toward a hole, slower than it moves', () => {
+test('near the rim a thing is drawn in; a prickle ball stands still, even with the hole beside it', () => {
   const g = bare();
   const h = g.hole;
   const apple = put(g, 'apple', h.x + h.R + 0.05, h.z);
@@ -59,25 +61,19 @@ test('near the rim a thing is drawn in; a prickle ball only rolls toward a hole,
   const g2 = bare();
   g2.started = true;
   const ball = put(g2, 'grump', g2.hole.x + g2.hole.R + 0.9, g2.hole.z);
-  // Where it rolls round (its spot plus how far it has followed the hole) comes closer.
-  const spot = () => Math.hypot(ball.home[0] + (ball.cx || 0) - g2.hole.x, ball.home[1] + (ball.cz || 0) - g2.hole.z);
-  const d0 = spot();
-  run(g2, 0.25);
+  run(g2, 1);
+  run(g2, 1, -1, 0);
   assert.equal(ball.state, 'ground');
-  assert.ok(spot() < d0 - 0.05, 'it comes closer');
-  // Running away is easy: the hole is about four times faster.
-  run(g2, 1.5, -1, 0);
-  assert.equal(ball.state, 'ground');
-  assert.ok(Math.hypot(ball.x - ball.home[0], ball.z - ball.home[1]) <= 1.6 + 0.46);
+  assert.deepEqual([ball.x, ball.z], ball.home);
 });
 
-test('a prickle ball starts where it rolls from: no jump on the first step', () => {
+test('the prickle balls on a level never move', () => {
   const g = new Game(6);
   const balls = g.items.filter(it => it.kind === 'grump');
   assert.ok(balls.length);
   const was = balls.map(b => [b.x, b.z]);
-  g.step(1 / 60);
-  balls.forEach((b, i) => assert.ok(Math.hypot(b.x - was[i][0], b.z - was[i][1]) < 0.05, `ball ${b.id} jumped`));
+  run(g, 2, 1, -1);
+  balls.forEach((b, i) => assert.deepEqual([b.x, b.z], was[i], `ball ${b.id} moved`));
 });
 
 test('a thing too big rocks on the rim and the screen hears which size takes it', () => {
@@ -104,7 +100,7 @@ test('a thing the new size takes is not called too big while the mouth eases wid
 test('a thing a Gobble Star takes is not called too big while the mouth eases wider', () => {
   const g = bare();
   const h = g.hole;
-  h.size = 5; h.R = radiusOf(5); h.gulpT = 6; // just took a Gobble Star: the mouth is still its plain width
+  h.size = sizeToFit('cart') - 1; h.R = radiusOf(h.size); h.gulpT = 6; // just took a Gobble Star: the mouth is still its plain width
   put(g, 'cart', h.x, h.z);
   assert.ok(sizeToFit('cart') > h.size && KINDS.cart.r <= FIT * g.targetR());
   const ev = run(g, 1 / 60);
@@ -114,7 +110,7 @@ test('a thing a Gobble Star takes is not called too big while the mouth eases wi
 test('swallowing a size worth grows the hole a size, and its mouth eases wider', () => {
   const g = bare();
   const h = g.hole;
-  const need = Math.ceil(needFor(1));
+  const need = Math.ceil(g.needAt(1));
   for (let k = 0; k < need; k++) put(g, 'apple', h.x + (k % 3) * 0.05, h.z);
   const ev = run(g, 0.1);
   assert.ok(ev.some(e => e.type === 'size' && e.size === 2));
@@ -150,15 +146,29 @@ test('a finger too slight to start the clock does not move the hole either, nor 
   assert.equal(g.hole.vx, 0);
 });
 
-test('the hole moves the way the finger says, about 2.5 hole widths a second when small', () => {
-  const g = bare();
-  const x0 = g.hole.x;
-  run(g, 0.5, 1, 0);
-  const x1 = g.hole.x;
-  run(g, 0.5, 1, 0);
-  const speed = (g.hole.x - x1) / 0.5;
-  assert.ok(g.hole.x > x0);
-  assert.ok(speed / (2 * g.hole.R) > 2 && speed / (2 * g.hole.R) < 3, `speed ${speed}`);
+test('the hole moves the way the finger says, at once, and faster as it grows: three quarters of the screen a second at every size', () => {
+  // On the biggest board, with nothing on it and a goal not on it, so it never stops or grows.
+  const g = new Game(19);
+  for (const it of g.items) it.state = 'gone';
+  g.goals = [{ kind: 'grump', count: 1, got: 0 }];
+  const h = g.hole;
+  const z0 = h.z;
+  // Under a tenth of a second to 90% of its top speed: it follows the finger with no lag to feel.
+  run(g, 0.1, 0, -1);
+  assert.ok(h.z < z0);
+  assert.ok(Math.hypot(h.vx, h.vz) >= 0.9 * speedFor(h.R), `${Math.hypot(h.vx, h.vz)} of ${speedFor(h.R)}`);
+  const z1 = h.z;
+  for (let k = 0; k < 15; k++) { g.input(0, -1); g.step(1 / 60); }
+  const speed = (z1 - h.z) / 0.25;
+  assert.ok(Math.abs(speed - speedFor(radiusOf(1))) < 0.15, `speed ${speed}`);
+  // Each size is faster than the one before, and the camera's view widens with the hole so it
+  // still crosses the same share of the screen each second.
+  for (let s = 2; s <= MAX_SIZE; s++) {
+    assert.ok(speedFor(radiusOf(s)) > speedFor(radiusOf(s - 1)));
+    const screens = speedFor(radiusOf(s)) * shareOf(radiusOf(s)) / (2 * radiusOf(s));
+    assert.ok(Math.abs(screens - SCREENS_A_SECOND) < 1e-9, `size ${s}: ${screens} screens a second`);
+  }
+  assert.ok(speedFor(radiusOf(MAX_SIZE)) > 3 * speedFor(radiusOf(1)), 'the biggest hole is over three times as fast as the smallest');
 });
 
 test('the hole stays on the board: its mouth hangs over an edge by at most 30% of its radius', () => {
@@ -218,72 +228,52 @@ test('what the hole can eat counts a Gobble Star', () => {
   assert.equal(KINDS[kind].r <= FIT * radiusOf(1) * BIG_GULP, true);
 });
 
-test('a prickle ball shrinks the hole a size and slows it', () => {
-  const g = bare();
-  const h = g.hole;
-  h.size = 3; h.R = radiusOf(3); h.xp = 2;
-  const ball = put(g, 'grump', h.x, h.z);
-  ball.home = [h.x - Math.cos(ball.id * 1.7) * 0.45, h.z - Math.sin(ball.id * 1.7) * 0.45];
-  const ev = run(g, 0.1);
-  assert.ok(ev.some(e => e.type === 'ouch'));
-  assert.equal(h.size, 2);
-  assert.equal(h.xp, needFor(2) * 0.5);
-  assert.ok(h.stunT > 0);
-});
-
-test('a sting: a size down with half its meter kept, a few things spat out far, and no swallowing for a moment', () => {
+test('a prickle ball takes five seconds off the clock and nothing else: no size, no meter, nothing spat out', () => {
   const g = bare();
   const h = g.hole;
   g.started = true;
-  for (let k = 0; k < 14; k++) put(g, 'apple', h.x, h.z);
+  h.size = 3; h.R = radiusOf(3); h.xp = 2;
+  g.need0 = 50; // four apples do not grow it
+  for (let k = 0; k < 4; k++) put(g, 'apple', h.x, h.z);
   run(g, 0.1);
-  assert.equal(h.size, 2);
-  const got = g.goals[0].got;
-  const ball = put(g, 'grump', h.x, h.z);
-  ball.home = [h.x - Math.cos(ball.id * 1.7) * 0.45, h.z - Math.sin(ball.id * 1.7) * 0.45];
-  const ev = run(g, 1 / 60);
-  const ouch = ev.find(e => e.type === 'ouch');
-  assert.ok(ouch && ouch.shrank);
-  assert.equal(h.size, 1);
-  assert.equal(h.xp, needFor(1) * 0.5);
-  assert.ok(ouch.coughed.length >= 1 && ouch.coughed.length <= SPIT);
-  assert.equal(g.goals[0].got, got - ouch.lostGoals);
-  for (const id of ouch.coughed) {
-    const it = g.items[id];
-    assert.equal(it.state, 'ground');
-    assert.ok(Math.hypot(it.x - h.x, it.z - h.z) > h.R * 3, 'thrown well clear');
-  }
-  // Stung, it swallows nothing for a moment, even right over a thing.
+  const got = g.goals[0].got, swallowed = g.swallowed, xp = h.xp;
+  assert.equal(got, 4);
+  g.timeLeft = 30;
+  put(g, 'grump', h.x, h.z);
+  const ouch = run(g, 1 / 60).find(e => e.type === 'ouch');
+  assert.equal(ouch.took, STING_COST);
+  assert.ok(Math.abs(g.timeLeft - (30 - STING_COST - 1 / 60)) < 1e-6);
+  assert.equal(h.size, 3);
+  assert.equal(h.xp, xp);
+  assert.equal(g.goals[0].got, got);
+  assert.equal(g.swallowed, swallowed);
+  assert.equal(g.items.filter(it => it.kind === 'apple' && it.state === 'ground').length, 0, 'nothing spat out');
+  // It goes on swallowing at once.
   const apple = put(g, 'apple', h.x, h.z);
-  run(g, 0.5);
-  assert.equal(apple.state, 'ground');
-  run(g, 1.5);
+  run(g, 1 / 60);
   assert.notEqual(apple.state, 'ground');
 });
 
-test('a sting counts a goal down only by what leaves the hole: more of its kind swallowed past the goal stand in', () => {
+test('a sting never leaves under five seconds on the clock, and costs nothing before the first move', () => {
   const g = bare();
   const h = g.hole;
   g.started = true;
-  g.goals = [{ kind: 'apple', count: 2, got: 0 }, { kind: 'cupcake', count: 5, got: 0 }];
-  g.goalKinds = new Set(['apple', 'cupcake']);
-  // Six apples: two meet the goal, four more go down past it; a size-1 sting spits four.
-  for (let k = 0; k < 6; k++) put(g, 'apple', h.x, h.z);
-  run(g, 0.1);
-  assert.equal(h.size, 1);
-  assert.equal(g.goals[0].got, 2);
-  const ball = put(g, 'grump', h.x, h.z);
-  ball.home = [h.x - Math.cos(ball.id * 1.7) * 0.45, h.z - Math.sin(ball.id * 1.7) * 0.45];
-  const ouch = run(g, 1 / 60).find(e => e.type === 'ouch');
-  assert.equal(ouch.coughed.length, 4);
-  // Two apples are still inside, so the goal stays met and nothing is shown lost.
-  assert.equal(g.eaten.filter(e => e.kind === 'apple').length, 2);
-  assert.equal(g.goals[0].got, 2);
-  assert.equal(ouch.lostGoals, 0);
-  assert.deepEqual(ouch.kinds, []);
+  g.timeLeft = 7;
+  put(g, 'grump', h.x, h.z);
+  // The step's own sixtieth of a second goes first: the sting takes what is left above five.
+  assert.ok(Math.abs(run(g, 1 / 60).find(e => e.type === 'ouch').took - (2 - 1 / 60)) < 1e-9);
+  assert.ok(Math.abs(g.timeLeft - 5) < 1e-9);
+  g.timeLeft = 4;
+  put(g, 'grump', h.x, h.z);
+  assert.equal(run(g, 1 / 60).find(e => e.type === 'ouch').took, 0);
+  assert.ok(g.timeLeft > 3.9);
+  const g2 = bare();
+  put(g2, 'grump', g2.hole.x, g2.hole.z);
+  assert.equal(run(g2, 1 / 60).find(e => e.type === 'ouch').took, 0);
+  assert.equal(g2.timeLeft, g2.time);
 });
 
-test('only food counts as swallowed and in a streak: not a pickup, not a prickle ball, and not what it spat out', () => {
+test('only food counts as swallowed and in a streak: not a pickup, not a prickle ball', () => {
   const g = bare();
   const h = g.hole;
   g.started = true;
@@ -292,21 +282,20 @@ test('only food counts as swallowed and in a streak: not a pickup, not a prickle
   const ev = run(g, 0.1);
   assert.equal(g.swallowed, 5);
   assert.deepEqual(ev.filter(e => e.type === 'gulp').map(e => e.combo).sort((a, b) => a - b), [1, 2, 3, 4, 5]);
-  const ball = put(g, 'grump', h.x, h.z);
-  ball.home = [h.x - Math.cos(ball.id * 1.7) * 0.45, h.z - Math.sin(ball.id * 1.7) * 0.45];
-  const ouch = run(g, 1 / 60).find(e => e.type === 'ouch');
-  assert.ok(ouch.coughed.length > 0);
-  assert.equal(g.swallowed, 5 - ouch.coughed.length);
-  assert.equal(g.swallowed, g.eaten.length);
+  put(g, 'grump', h.x, h.z);
+  const ev2 = run(g, 1 / 60);
+  assert.ok(ev2.some(e => e.type === 'ouch'));
+  assert.ok(!ev2.some(e => e.type === 'gulp'));
+  assert.equal(g.swallowed, 5);
 });
 
-test('the automated player counts a sting, which takes things back, as no swallow', () => {
+test('the automated player counts a swallow only when the count goes up', () => {
   const g = new Game(5);
   const drv = new Driver(g);
   g.swallowed = 3; g.t = 1;
   drv.steer(1 / 30);
   assert.equal(drv.ateAt, 1);
-  g.swallowed = 1; g.t = 5; // a sting spat two out
+  g.swallowed = 1; g.t = 5; // the count went down (a new game, say): no swallow
   drv.steer(1 / 30);
   assert.equal(drv.ateAt, 1);
   g.swallowed = 2; g.t = 6;
@@ -320,7 +309,7 @@ test('a hole with nothing left it can swallow grows by itself, so no level is le
   for (const it of g.items) it.state = 'gone';
   g.goals = [{ kind: 'bench', count: 1, got: 0 }];
   put(g, 'bench', g.hole.x + 3, g.hole.z - 3);
-  const ev = run(g, 2.5);
+  const ev = run(g, 3.5);
   assert.ok(ev.some(e => e.type === 'size' && e.starving));
   assert.ok(g.hole.size >= sizeToFit('bench'));
 });
@@ -384,6 +373,8 @@ test('a level is lost when the clock runs out', () => {
 
 test('the win flourish drops nearby things in without counting them', () => {
   const g = new Game(0);
+  // A few apples beside the hole, whatever level 1's layout puts near it.
+  for (let k = 0; k < 3; k++) put(g, 'apple', g.hole.x + 0.4 * (k - 1), g.hole.z - 0.8);
   g.status = 'won';
   const before = g.goals[0].got, swallowed = g.swallowed;
   const n = g.finale();

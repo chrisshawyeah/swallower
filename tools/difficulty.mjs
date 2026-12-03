@@ -5,7 +5,7 @@
 //   node tools/difficulty.mjs --suggest  also the clock each level would need for its target margin
 import { LEVELS, buildLevel } from '../js/levels.js';
 import { playLevel } from '../js/bot.js';
-import { sizeToFit, valueOf, needFor } from '../js/logic.js';
+import { sizeToFit, valueOf, needFor, need0For } from '../js/logic.js';
 import { KINDS } from '../js/levels.js';
 
 const suggest = process.argv.includes('--suggest');
@@ -24,7 +24,7 @@ for (let n = 0; n < LEVELS.length; n++) {
   // swallow nearly everything. Only what the hole takes before that size counts: a thing that needs
   // the size (or a bigger one) cannot help it get there.
   const xp = lv.items.reduce((a, i) => a + (KINDS[i.kind].hazard || KINDS[i.kind].pickup || sizeToFit(i.kind) >= need ? 0 : valueOf(i.kind)), 0);
-  let xpNeed = 0; for (let s = 1; s < need; s++) xpNeed += needFor(s);
+  let xpNeed = 0; for (let s = 1; s < need; s++) xpNeed += needFor(s, need0For(lv.items));
   rows.push({
     level: n + 1, world: lv.world, board: `${lv.w}x${lv.d}`, things: lv.items.length,
     hazards: lv.items.filter(i => i.kind === 'grump').length, dropped: lv.dropped, short: lv.short,
@@ -53,11 +53,14 @@ if (suggest) {
     const use = 0.5 + (0.3 * (r.level - 1)) / (LEVELS.length - 1);
     // The middle of the three casual runs is the yardstick (one unlucky run of stings should not
     // loosen a level's clock for everyone); a run that did not win has no time to go by.
-    const mid = casual.map(c => (c.won ? c.time : Infinity)).sort((a, b) => a - b)[1];
+    // A run's time is the longer of the time it played and the clock it used (a sting takes five
+    // seconds off the clock, a clock pickup gives ten).
+    const took = r => Math.max(r.time, r.used);
+    const mid = casual.map(c => (c.won ? took(c) : Infinity)).sort((a, b) => a - b)[1];
     // Not won even in 600 seconds: no clock for this level, and no line apply-clocks.mjs would take.
     if (!sharp.won || mid === Infinity) { console.log(`level ${r.level}: not won in 600s (sharp ${sharp.won ? 'won' : 'lost'}, casual ${casual.filter(c => c.won).length}/3)`); process.exitCode = 1; return; }
     let clock = Math.max(20, Math.ceil(mid / use / 5) * 5);
-    while (sharp.time / clock > 0.72) clock += 5;
-    console.log(`level ${r.level}: sharp ${sharp.time}s, casual ${mid}s -> clock ${clock}s (casual uses ${use.toFixed(2)})`);
+    while (took(sharp) / clock > 0.72) clock += 5;
+    console.log(`level ${r.level}: sharp ${took(sharp)}s, casual ${mid}s -> clock ${clock}s (casual uses ${use.toFixed(2)})`);
   });
 }

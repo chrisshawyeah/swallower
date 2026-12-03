@@ -2,9 +2,9 @@
 // (js/bot.js) with time to spare, and harder as they go.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { LEVELS, KINDS, WORLDS, buildLevel } from '../js/levels.js';
-import { sizeToFit, valueOf, needFor, MAX_SIZE } from '../js/logic.js';
+import { sizeToFit, valueOf, needFor, need0For, MAX_SIZE } from '../js/logic.js';
 import { playLevel } from '../js/bot.js';
 
 const levels = LEVELS.map((_, n) => buildLevel(n));
@@ -16,7 +16,9 @@ test('20 levels in four scenes of five', () => {
 });
 
 test('every kind has a model', () => {
-  const src = readFileSync(new URL('../js/models.js', import.meta.url), 'utf8');
+  // The shared models are in js/models.js, each world's in js/worlds/<world>-models.js.
+  const files = ['models.js', ...readdirSync(new URL('../js/worlds/', import.meta.url)).filter(f => f.endsWith('-models.js')).map(f => `worlds/${f}`)];
+  const src = files.map(f => readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8')).join('\n');
   for (const kind of Object.keys(KINDS)) assert.match(src, new RegExp(`\\n  ${kind}: s =>`), kind);
 });
 
@@ -40,7 +42,8 @@ test('every goal can be met: enough of each kind, and enough to grow on for the 
     }
     const need = Math.max(...lv.goals.map(g => sizeToFit(g.kind)));
     let xpNeed = 0;
-    for (let s = 1; s < need; s++) xpNeed += needFor(s);
+    // The board's own growth steps (need0For: a bigger board asks more of each size).
+    for (let s = 1; s < need; s++) xpNeed += needFor(s, need0For(lv.items));
     // Only what the hole takes before it reaches that size counts, as in tools/difficulty.mjs: a
     // thing that needs the size (or a bigger one) cannot help it get there.
     const xp = lv.items.reduce((a, i) => a + (KINDS[i.kind].hazard || KINDS[i.kind].pickup || sizeToFit(i.kind) >= need ? 0 : valueOf(i.kind)), 0);
