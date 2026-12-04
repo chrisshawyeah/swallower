@@ -21,7 +21,7 @@ function put(g, kind, x, z) {
   g.items.push(it);
   return it;
 }
-import { KINDS } from '../js/levels.js';
+import { KINDS, LEVELS, buildLevel, MAX_WALKERS } from '../js/levels.js';
 import { Driver } from '../js/bot.js';
 const KINDS_R = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.r]));
 const run = (g, secs, x = 0, z = 0) => { const ev = []; for (let t = 0; t < secs; t += 1 / 60) { g.input(x, z); ev.push(...g.step(1 / 60)); } return ev; };
@@ -410,4 +410,82 @@ test('a thing drawn toward the hole carries what stands on it, so nothing is lef
   // The top one stays in the grid where it now stands: once the base is gone the hole finds it.
   for (let k = 0; k < 120 && top.state === 'ground'; k++) g.step(1 / 60);
   assert.notEqual(top.state, 'ground');
+});
+
+// Things that walk (js/levels.js walkers(), js/logic.js walk()).
+const walkersOf = lv => lv.items.filter(it => it.walk);
+// Every thing on the ground is in the grid's cell where it stands, and in no other.
+function gridExact(g) {
+  const want = new Map();
+  g.items.forEach((it, i) => { if (it.state === 'ground') want.set(i, g.cellAt(it.x, it.z)); });
+  for (const [i, c] of want) {
+    assert.equal(g.cellOf[i], c, `${g.items[i].kind} ${i} at ${g.items[i].x.toFixed(2)},${g.items[i].z.toFixed(2)}`);
+    assert.ok(g.cells[c].includes(i), `${g.items[i].kind} ${i} not in its cell`);
+  }
+  g.cells.forEach((cell, c) => { for (const i of cell) if (want.has(i)) assert.equal(want.get(i), c, `${i} also in cell ${c}`); });
+}
+
+test('things walk only on levels 8-20, at most 30 a level, never one in a stack, legs on the board, the same each time', () => {
+  for (let n = 0; n < LEVELS.length; n++) {
+    const lv = buildLevel(n), walkers = walkersOf(lv);
+    if (n < 7) { assert.equal(walkers.length, 0, `level ${n + 1}`); continue; }
+    assert.ok(walkers.length >= 3 && walkers.length <= MAX_WALKERS && MAX_WALKERS === 30, `level ${n + 1}: ${walkers.length} walk`);
+    for (const it of walkers) {
+      assert.ok(KINDS[it.kind].walk, it.kind);
+      assert.ok(it.on == null && it.above == null, `a ${it.kind} in a stack walks on level ${n + 1}`);
+      const { a, len, v } = it.walk, r = KINDS[it.kind].r;
+      assert.ok(len >= 1.5 && len <= 6 && v >= 0.5 && v <= 1.5, JSON.stringify(it.walk));
+      for (const s of [0, len]) {
+        const x = it.x + Math.cos(a) * s, z = it.z + Math.sin(a) * s;
+        assert.ok(Math.abs(x) <= lv.w / 2 - r && Math.abs(z) <= lv.d / 2 - r, `level ${n + 1}: a ${it.kind}'s leg leaves the board`);
+      }
+    }
+    // Built again, the same things walk the same way (the level's own seeded rng).
+    assert.deepEqual(walkersOf(buildLevel(n)).map(it => [it.id, it.walk, it.rot]), walkers.map(it => [it.id, it.walk, it.rot]));
+  }
+});
+
+test('a walker goes back and forth on the board by the clock, and the grid follows it exactly', () => {
+  const g = new Game(LEVELS.length - 1);
+  const walkers = g.walkers.map(i => g.items[i]);
+  assert.ok(walkers.length > 0);
+  const far = new Map(walkers.map(it => [it, 0]));
+  for (let f = 1; f <= 360; f++) {
+    g.step(1 / 60);
+    for (const it of walkers) {
+      far.set(it, Math.max(far.get(it), Math.hypot(it.x - it.home[0], it.z - it.home[1])));
+      assert.ok(Math.abs(it.x) <= g.w / 2 - it.r && Math.abs(it.z) <= g.d / 2 - it.r, `a ${it.kind} off the board`);
+    }
+    if (f % 30 === 0) gridExact(g);
+  }
+  // Six seconds at 0.5 m/s or more: every one has gone a good way along its leg.
+  for (const [it, d] of far) assert.ok(d > 1.2, `a ${it.kind} went ${d.toFixed(2)} m`);
+  // Where a walker is follows the clock alone: a second game at the same time has it in the same place.
+  const g2 = new Game(LEVELS.length - 1);
+  for (let f = 0; f < 120; f++) g2.step(1 / 20);
+  for (const i of g.walkers) assert.ok(Math.abs(g2.items[i].x - g.items[i].x) < 1e-6 && Math.abs(g2.items[i].z - g.items[i].z) < 1e-6);
+});
+
+test('a walker drawn toward the hole, or rocking on its rim, stops walking for good', () => {
+  const g = new Game(LEVELS.length - 1);
+  const h = g.hole;
+  const small = g.walkers.map(i => g.items[i]).find(it => it.r <= FIT * radiusOf(h.size) && Math.hypot(it.x - h.x, it.z - h.z) > 4);
+  const big = g.walkers.map(i => g.items[i]).find(it => it.r > FIT * radiusOf(h.size) * 1.2 && Math.hypot(it.x - h.x, it.z - h.z) > 4 && Math.hypot(it.x - small?.x, it.z - small?.z) > 4);
+  assert.ok(small && big, 'a walker the hole takes and one it does not');
+  // The hole set down beside the small one, inside its pull, not over it.
+  g.step(1 / 60);
+  h.x = small.x + h.R + small.r * 0.3; h.z = small.z;
+  g.step(1 / 60);
+  assert.equal(small.pull, 1, 'drawn in');
+  // Taken away at once: the walker stays where it was left, and walks no more.
+  h.x = big.x + h.R + big.r * 0.2; h.z = big.z;
+  g.step(1 / 60);
+  assert.ok(big.wobble > 0, 'rocking');
+  const was = [small.x, small.z];
+  [h.x, h.z] = g.lv.start;
+  for (let f = 0; f < 180; f++) g.step(1 / 60);
+  assert.deepEqual([small.x, small.z], was);
+  assert.ok(small.stopped && big.stopped);
+  assert.ok(!g.walkers.includes(small.id) && !g.walkers.includes(big.id));
+  gridExact(g);
 });

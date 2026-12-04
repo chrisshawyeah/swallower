@@ -7,7 +7,7 @@ export const KINDS = {
   duck: { r: 0.22, h: 0.42, name: 'duck', names: 'ducks' },
   crayon: { r: 0.24, h: 0.16, name: 'crayon', names: 'crayons', tints: ['#ff4f5e', '#2f9bff', '#38c172', '#ffb627', '#a35dff'] },
   toyball: { r: 0.26, h: 0.52, name: 'ball', names: 'balls', tints: ['#ff6b9a', '#4ecbff', '#ffe14d', '#7ee081'] },
-  car: { r: 0.4, h: 0.42, name: 'toy car', names: 'toy cars', tints: ['#ff4f5e', '#2f9bff', '#ffb627', '#38c172'] },
+  car: { r: 0.4, h: 0.42, walk: 1.1, name: 'toy car', names: 'toy cars', tints: ['#ff4f5e', '#2f9bff', '#ffb627', '#38c172'] },
   stacker: { r: 0.35, h: 0.72, name: 'ring stack', names: 'ring stacks' },
   drum: { r: 0.42, h: 0.6, name: 'drum', names: 'drums' },
   robot: { r: 0.55, h: 1.05, name: 'robot', names: 'robots' },
@@ -24,7 +24,7 @@ export const KINDS = {
   toyrocket: { r: 0.64, h: 1.6, worth: 50, name: 'toy rocket', names: 'toy rockets' },
   rockhorse: { r: 0.95, h: 1.45, worth: 160, name: 'rocking horse', names: 'rocking horses' },
   toycastle: { r: 1.12, h: 1.45, worth: 240, name: 'toy castle', names: 'toy castles' },
-  toytrain: { r: 1.35, h: 1.1, worth: 320, name: 'toy train', names: 'toy trains' },
+  toytrain: { r: 1.35, h: 1.1, walk: 0.5, worth: 320, name: 'toy train', names: 'toy trains' },
   dollhouse: { r: 1.7, h: 3.3, name: 'dollhouse', names: 'dollhouses', star: true },
 };
 
@@ -135,7 +135,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 21, d: 28, time: 110, goals: [['drum', 25], ['robot', 15]],
+    world: 'toys', w: 21, d: 28, time: 110, goals: [['drum', 25], ['robot', 15]], walkers: 10,
     layout(b) {
       // The band corner: an arc of drums behind a band of teddy bears; the rest of the band has wandered off.
       b.arc('drum', -5.5, -8.0, 3.3, 7, 1.12, 1.88);
@@ -175,7 +175,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 21, d: 30, time: 140, goals: [['stacker', 45], ['toybox', 12]],
+    world: 'toys', w: 21, d: 30, time: 140, goals: [['stacker', 45], ['toybox', 12]], walkers: 11,
     layout(b) {
       // The shelves along the far wall: toy boxes with toys piled on them, a row of ring stacks, a row of cars.
       b.stack(-8.4, -13.6, ['toybox', 'drum', 'stacker']);
@@ -223,7 +223,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 23, d: 31, time: 155, goals: [['bed', 1], ['dollhouse', 1], ['block', 140]],
+    world: 'toys', w: 23, d: 31, time: 155, goals: [['bed', 1], ['dollhouse', 1], ['block', 140]], walkers: 12,
     layout(b) {
       // The attic at the far end: the dollhouse between two rocking horses, old toy boxes piled up,
       // a castle and a train put away.

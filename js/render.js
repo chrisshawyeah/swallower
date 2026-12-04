@@ -402,6 +402,8 @@ export class Render {
     this.shadows.renderOrder = 1;
     L.add(this.shadows);
     this.items = game.items;
+    // What walks (js/logic.js walk()) is placed every frame, its shadow with it.
+    this.walkers = (game.walkers || []).map(i => game.items[i]);
     // The rules note each frame's stirred things here for placeThings (js/logic.js).
     game.stirredLog = [];
     // Every thing's place now, in its square of the board; the camera as it is when the frame is
@@ -519,8 +521,8 @@ export class Render {
 
   // The things whose place, tilt or size changed since the last frame are worked out again: what
   // is sinking, drawn in or rocking, what stopped doing so last frame (once more, where it came to
-  // rest), what is settling onto what is left of its stack, and the prickle balls and pickups,
-  // which never keep still. A frame with no time in it (a new level) works out every thing.
+  // rest), what is settling onto what is left of its stack, the prickle balls and pickups, which
+  // never keep still, and what walks (with its shadow). A frame with no time in it (a new level) works out every thing.
   placeThings(dt, game) {
     const h = game.hole, f = ++this.frame;
     const visit = (it, changed) => {
@@ -546,6 +548,7 @@ export class Render {
     for (const it of this.settling) visit(it, true);
     this.settling = now;
     for (const K of this.lively) for (const it of K.list) if (it.state === 'ground') visit(it, false);
+    for (const it of this.walkers) if (it.state === 'ground' && !it.stopped) visit(it, true);
   }
 
   // How high a thing in a stack stands: on everything under it.
@@ -575,6 +578,8 @@ export class Render {
       // A prickle ball bounces and sways, its cross face always to the camera.
       if (k.hazard) { y = Math.abs(Math.sin(this.time * 4 + it.id)) * 0.08; tmpQ.setFromAxisAngle(UP, Math.sin(this.time * 2.2 + it.id) * 0.35); }
       if (k.pickup) { y = 0.08 + Math.sin(this.time * 3 + it.id) * 0.06; sc = 1 + Math.sin(this.time * 5 + it.id) * 0.06; tmpQ2.setFromAxisAngle(UP, this.time * 2); tmpQ.copy(tmpQ2); }
+      // A walking animal bobs as it goes.
+      if (k.waddle && it.walk && !it.stopped) y = Math.abs(Math.sin(this.time * 11 + it.id)) * k.waddle;
       if (it.wobble > 0 || it.pull) {
         // Too big, it rocks on the rim; drawn in, it jiggles.
         const amp = it.wobble > 0 ? it.wobble * 0.14 : 0.06;
