@@ -304,7 +304,9 @@ test('on a board of thousands only the things in view are drawn, each where it s
   for (const c of all) assert.equal(c.out, null, 'a crumb has no outline');
   const crumbs = { list: all.flatMap(c => c.list), get count() { return all.reduce((a, c) => a + c.mesh.count, 0); } };
   const m = new THREE.Matrix4(), p = new THREE.Vector3();
-  const key = (x, z) => `${x.toFixed(3)},${z.toFixed(3)}`;
+  // The meshes hold 32-bit numbers: a thing at x = 3.9055000028 is drawn at 3.9054999352, so both
+  // sides are rounded to 32 bits before they are compared (else 3.906 against 3.905).
+  const key = (x, z) => `${Math.fround(x).toFixed(3)},${Math.fround(z).toFixed(3)}`;
   const frame = () => {
     r.update(1 / 60, game);
     r.camera.updateMatrixWorld();

@@ -32,7 +32,7 @@ export const KINDS = {
 
 export const LEVELS = [
   {
-    world: 'park', w: 12, d: 20, time: 25, goals: [['apple', 60], ['flowerpot', 12]],
+    world: 'park', w: 12, d: 20, time: 19, goals: [['apple', 60], ['flowerpot', 12]],
     layout(b) {
       // Picnic rings at the top: apples in the middle, cupcakes round them, juice boxes outside,
       // and four small rings in the corners.
@@ -60,7 +60,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'park', w: 14, d: 21, time: 25, goals: [['cupcake', 85], ['juice', 25]],
+    world: 'park', w: 14, d: 21, time: 20, goals: [['cupcake', 85], ['juice', 25]],
     layout(b) {
       // The bakery spiral: cupcakes curling out from a cupcake tower, a ring of donuts round it.
       b.stack(0, -5.2, ['donut', 'cupcake', 'cupcake', 'cupcake']);
@@ -84,7 +84,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'park', w: 16, d: 23, time: 30, goals: [['donut', 75], ['bench', 8]],
+    world: 'park', w: 16, d: 23, time: 25, goals: [['donut', 75], ['bench', 8]],
     layout(b) {
       // The heart garden at the top: a heart of donuts round a ring of them, flower pots and petals
       // inside.
@@ -119,7 +119,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'park', w: 17, d: 25, time: 40, goals: [['sandwich', 75], ['tree', 12]],
+    world: 'park', w: 17, d: 25, time: 30, goals: [['sandwich', 75], ['tree', 12]],
     layout(b) {
       // The grove at the top: a ring of trees round a picnic of sandwiches, rows of trees and bushes
       // down each side, acorns under them all.
@@ -156,7 +156,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'park', w: 19, d: 27, time: 45, goals: [['apple', 100], ['cart', 2]],
+    world: 'park', w: 19, d: 27, time: 35, goals: [['apple', 100], ['cart', 2]],
     layout(b) {
       // The picnic hill at the top: a fountain, picnic tables laid with baskets and food, a swing
       // and a seesaw on each side, apples and cupcakes in rings round the fountain and apples in

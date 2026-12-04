@@ -147,21 +147,27 @@ test('a finger too slight to start the clock does not move the hole either, nor 
   assert.equal(g.hole.vx, 0);
 });
 
-test('the hole moves the way the finger says, at once, and faster as it grows: three quarters of the screen a second at every size', () => {
+test('the hole moves the way the finger says, at once, stops dead when it lets go, and is faster as it grows: 0.95 of the screen a second at every size', () => {
   // On the biggest board, with nothing on it and a goal not on it, so it never stops or grows.
   const g = new Game(19);
   for (const it of g.items) it.state = 'gone';
   g.goals = [{ kind: 'grump', count: 1, got: 0 }];
   const h = g.hole;
   const z0 = h.z;
-  // Under a tenth of a second to 90% of its top speed: it follows the finger with no lag to feel.
-  run(g, 0.1, 0, -1);
+  // Full speed from the first step, as Hole.io's hole (acceleration 99,999): no wind-up to feel.
+  g.input(0, -1); g.step(1 / 60);
   assert.ok(h.z < z0);
-  assert.ok(Math.hypot(h.vx, h.vz) >= 0.9 * speedFor(h.R), `${Math.hypot(h.vx, h.vz)} of ${speedFor(h.R)}`);
+  assert.ok(Math.abs(Math.hypot(h.vx, h.vz) - speedFor(h.R)) < 1e-9, `${Math.hypot(h.vx, h.vz)} of ${speedFor(h.R)}`);
+  run(g, 0.1, 0, -1);
   const z1 = h.z;
   for (let k = 0; k < 15; k++) { g.input(0, -1); g.step(1 / 60); }
   const speed = (z1 - h.z) / 0.25;
   assert.ok(Math.abs(speed - speedFor(radiusOf(1))) < 0.15, `speed ${speed}`);
+  // Let go and it stops on the next step, with no slide.
+  const z2 = h.z;
+  g.input(0, 0); g.step(1 / 60);
+  assert.equal(h.vx, 0); assert.equal(h.vz, 0); assert.equal(h.z, z2);
+  g.input(0, -1);
   // Each size is faster than the one before, and the camera's view widens with the hole so it
   // still crosses the same share of the screen each second.
   for (let s = 2; s <= MAX_SIZE; s++) {

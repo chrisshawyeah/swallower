@@ -15,8 +15,6 @@ export const NEED0 = 1;         // the floor on the worth to go from size 1 to 2
 export const NEED_GROW = 1.5;   // each size needs 50% more, a little more than the hole's area grows
 export const MAX_SIZE = 12;
 export const EDGE = Math.SQRT1_2; // the hole's middle stays this many radii in from each edge
-export const ACCEL = 40;        // how fast the hole reaches the speed the finger asks for (per second):
-                                // 90% in 0.06 s, so it follows the finger with no slide (Hole.io starts at once)
 export const BIG_GULP = 1.35;   // the Gobble Star pickup makes the hole this much wider...
 export const BIG_GULP_TIME = 6; // ...for this many seconds
 export const MAGNET_TIME = 5;
@@ -42,14 +40,16 @@ export function sizeToFit(kind) {
   return Infinity;
 }
 // Top speed in metres a second. Hole.io's growth table (~/work/rea/holeio/FILE-FINDINGS.md) has
-// top speed rise as size**0.65 (3.6 at size 1.2 to 25.5 at size 24); ours does the same from 3 m/s
-// (five of its own widths a second) to 11 m/s at size 12. The camera (js/render.js) shows the hole
+// top speed rise as size**0.65 (3.6 at size 1.2 to 25.5 at size 24); ours does the same from 3.8 m/s
+// (six of its own widths a second) to 14 m/s at size 12. The camera (js/render.js) shows the hole
 // at shareOf of the screen's width, which grows as size**0.35, so on screen the hole crosses
-// SCREENS_A_SECOND of the screen a second at every size (Hole.io: about 0.56).
-export const SPEED0 = 3.0;
+// SCREENS_A_SECOND of the screen a second at every size. Hole.io's code moves its hole about 0.3
+// camera distances a second at every size (~/work/rea/holeio/SPEC.md); on a phone held upright ours
+// moves 0.30 of js/camera.js camDist a second too (tools/speed.mjs).
+export const SPEED0 = 3.8;
 export const SPEED_POW = 0.65;
 export const SHARE0 = 0.15;
-export const SCREENS_A_SECOND = 0.75;
+export const SCREENS_A_SECOND = 0.95;
 export const speedFor = R => SPEED0 * (R / R0) ** SPEED_POW;
 export const shareOf = R => SHARE0 * (R / R0) ** (1 - SPEED_POW);
 export const STING_COST = 5; // seconds a prickle ball takes, never leaving under 5 s
@@ -279,11 +279,11 @@ export class Game {
       this.timeLeft = Math.max(0, this.timeLeft - dt);
       this.played += dt;
     }
-    // The hole steers toward the finger's speed.
+    // The hole goes at the finger's speed at once, and stops dead when the finger lets go, as
+    // Hole.io's does (its acceleration is 99,999): no wind-up, no slide.
     const top = speedFor(h.R);
-    const a = 1 - Math.exp(-dt * ACCEL);
-    h.vx += (this.ix * top - h.vx) * a;
-    h.vz += (this.iz * top - h.vz) * a;
+    h.vx = this.ix * top;
+    h.vz = this.iz * top;
     const ox = h.x, oz = h.z;
     h.x += h.vx * dt; h.z += h.vz * dt;
     // The hole stays on the board, its middle no nearer an edge than R/√2: its mouth may hang over

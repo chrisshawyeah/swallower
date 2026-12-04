@@ -60,7 +60,7 @@ const not = keep => (x, z) => !keep(x, z);
 
 export const LEVELS = [
   {
-    world: 'toys', w: 17, d: 25, time: 90, goals: [['block', 160], ['duck', 35]],
+    world: 'toys', w: 17, d: 25, time: 70, goals: [['block', 160], ['duck', 35]],
     layout(b) {
       // Block fences down both walls and across the far wall, so the last blocks are a long way off.
       b.line('block', -7.9, -11.9, -7.9, 9.9, 23);
@@ -95,7 +95,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 19, d: 27, time: 100, goals: [['crayon', 120], ['car', 25]],
+    world: 'toys', w: 19, d: 27, time: 90, goals: [['crayon', 120], ['car', 25]],
     layout(b) {
       // The race track: cars spread round the lane, crayons marking both its edges.
       b.path('car', track(0, -2, 4, 5.2), 14, true);
@@ -135,7 +135,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 21, d: 28, time: 110, goals: [['drum', 25], ['robot', 15]], walkers: 10,
+    world: 'toys', w: 21, d: 28, time: 90, goals: [['drum', 25], ['robot', 15]], walkers: 10,
     layout(b) {
       // The band corner: an arc of drums behind a band of teddy bears; the rest of the band has wandered off.
       b.arc('drum', -5.5, -8.0, 3.3, 7, 1.12, 1.88);
@@ -175,7 +175,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 21, d: 30, time: 140, goals: [['stacker', 45], ['toybox', 12]], walkers: 11,
+    world: 'toys', w: 21, d: 30, time: 115, goals: [['stacker', 45], ['toybox', 12]], walkers: 11,
     layout(b) {
       // The shelves along the far wall: toy boxes with toys piled on them, a row of ring stacks, a row of cars.
       b.stack(-8.4, -13.6, ['toybox', 'drum', 'stacker']);
@@ -223,7 +223,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'toys', w: 23, d: 31, time: 155, goals: [['bed', 1], ['dollhouse', 1], ['block', 140]], walkers: 12,
+    world: 'toys', w: 23, d: 31, time: 115, goals: [['bed', 1], ['dollhouse', 1], ['block', 140]], walkers: 12,
     layout(b) {
       // The attic at the far end: the dollhouse between two rocking horses, old toy boxes piled up,
       // a castle and a train put away.
