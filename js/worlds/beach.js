@@ -41,7 +41,7 @@ const band = (cx, cz, r0, r1) => (x, z) => { const d = Math.hypot(x - cx, z - cz
 
 export const LEVELS = [
   {
-    world: 'beach', w: 23, d: 31, time: 115, goals: [['shell', 150], ['bucket', 45]], walkers: 14,
+    world: 'beach', w: 23, d: 31, time: 95, goals: [['shell', 150], ['bucket', 45]], walkers: 14,
     layout(b) {
       // The tide line along the far edge: three wavy rows of shells the sea left behind, starfish
       // below them, on a strip of shingle.
@@ -102,7 +102,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 24, d: 34, time: 120, goals: [['starfish', 110], ['beachball', 50]], walkers: 16,
+    world: 'beach', w: 24, d: 34, time: 95, goals: [['starfish', 110], ['beachball', 50]], walkers: 16,
     layout(b) {
       // The dunes: three wavy ridges across the far half, starfish along each crest, pebbles
       // heaped along it, windbreaks in the hollows and crabs scuttling between.
@@ -155,7 +155,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 26, d: 33, time: 145, goals: [['shell', 50], ['umbrella', 20], ['chair', 30]], walkers: 16,
+    world: 'beach', w: 26, d: 33, time: 115, goals: [['shell', 50], ['umbrella', 20], ['chair', 30]], walkers: 16,
     layout(b) {
       // The sunbathing rows: four rows of six umbrellas, a deck chair by each, shells washed up
       // between the rows and a towel of sand dollars under each umbrella.
@@ -200,7 +200,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 26, d: 35, time: 160, goals: [['sandcastle', 22], ['surf', 25]], walkers: 14,
+    world: 'beach', w: 26, d: 35, time: 125, goals: [['sandcastle', 22], ['surf', 25]], walkers: 14,
     layout(b) {
       // The castle contest: nine plots, each a sandcastle in a ring of buckets and a ring of shells
       // on a bed of sand dollars, with towers of castle, ball, bucket and shell in the alleys.
@@ -244,7 +244,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 26, d: 37, time: 195, goals: [['hut', 2], ['beachball', 75]], walkers: 18,
+    world: 'beach', w: 26, d: 37, time: 160, goals: [['hut', 2], ['beachball', 75]], walkers: 18,
     layout(b) {
       // Two lifeguard posts at the far corners: a hut in a ring of life rings, a stack of rings, a
       // rowing boat and a windbreak.

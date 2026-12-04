@@ -50,6 +50,7 @@ console.log(`top speed        ${f(a.top, 1, 4)} to ${b.top.toFixed(1)} m/s = ${(
 console.log(`camera distance  ${f(a.phoneDist, 1, 4)} to ${b.phoneDist.toFixed(1)} m = ${(b.phoneDist / a.phoneDist).toFixed(1)}x (390x844)  12 to 42 = 3.5x (12 at 1.2, 25 at 4, 36 at 8, 67 at 16, 135 at 34)`);
 console.log(`hole's share     ${f(a.share, 2, 4)} to ${b.share.toFixed(2)} of the short side    about 0.19 to 0.48 of the width`);
 console.log(`on the screen    ${f(a.phoneScreens, 2, 4)} screen widths a second (phone)  about 0.56, every size`);
-console.log(`to 90% speed     ${f(a.to90, 3, 5)} s (ACCEL 40)                  instant (acceleration 99,999)`);
+console.log(`camera distances ${f(a.top / a.phoneDist, 2, 4)} a second (phone), ${(a.top / a.deskDist).toFixed(2)} (desktop)   about 0.30, every size`);
+console.log(`to 90% speed     ${f(a.to90, 3, 5)} s (one step: instant)         instant (acceleration 99,999)`);
 console.log(`pinch zoom       0.7 to 1.6 x the camera distance     none`);
 console.log(`(R0 ${R0} m; the speed is in metres, the zoom never changes it)`);

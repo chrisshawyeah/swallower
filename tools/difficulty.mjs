@@ -50,7 +50,9 @@ if (suggest) {
   // The clock each level should have, from the casual player (a careless one, who still sees the
   // whole board): its middle run of three should use half the clock at level 1, rising evenly to
   // 80% at level 20, the hardest; the sharp player must finish inside 72%; never under 20 seconds,
-  // rounded up to 5 seconds.
+  // rounded up to 5 seconds. Then, if the sharp player would use under 39% of that clock (a level it
+  // walks through), the clock comes down a second at a time until it uses 39%, even under 20 seconds:
+  // the sharp player's band stays 0.39-0.63 of the clock, as it was before the hole got faster.
   rows.forEach((r, i) => {
     const { sharp, casual } = long[i];
     const use = 0.5 + (0.3 * (r.level - 1)) / (LEVELS.length - 1);
@@ -64,6 +66,7 @@ if (suggest) {
     if (!sharp.won || mid === Infinity) { console.log(`level ${r.level}: not won in 600s (sharp ${sharp.won ? 'won' : 'lost'}, casual ${casual.filter(c => c.won).length}/3)`); process.exitCode = 1; return; }
     let clock = Math.max(20, Math.ceil(mid / use / 5) * 5);
     while (took(sharp) / clock > 0.72) clock += 5;
+    while (took(sharp) / (clock - 1) <= 0.72 && took(sharp) / clock < 0.39) clock -= 1;
     console.log(`level ${r.level}: sharp ${took(sharp)}s, casual ${mid}s -> clock ${clock}s (casual uses ${use.toFixed(2)})`);
   });
 }

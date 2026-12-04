@@ -59,7 +59,7 @@ const patch = (cx, cz, r0, r1) => (x, z) => { const d = Math.hypot(x - cx, z - c
 
 export const LEVELS = [
   {
-    world: 'farm', w: 26, d: 35, time: 150, goals: [['carrot', 240], ['chick', 85]], walkers: 22,
+    world: 'farm', w: 26, d: 35, time: 100, goals: [['carrot', 240], ['chick', 85]], walkers: 22,
     layout(b) {
       // Vegetable rows: a carrot bed at the far end and carrots coming up all over the farm, with three
       // hay carts and a windmill standing over them.
@@ -100,7 +100,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 28, d: 37, time: 170, goals: [['pumpkin', 130], ['hay', 25]], walkers: 24,
+    world: 'farm', w: 28, d: 37, time: 130, goals: [['pumpkin', 130], ['hay', 25]], walkers: 24,
     layout(b) {
       // Pumpkin fields: four fields of pumpkins in rows, corn growing between them, and strays everywhere.
       for (const [cx, cz] of [[-8.5, -13], [8.5, -13], [-8.5, 4.5], [8.5, 4.5]]) {
@@ -137,7 +137,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 30, d: 38, time: 210, goals: [['fence', 40], ['barrow', 30]], walkers: 26,
+    world: 'farm', w: 30, d: 38, time: 165, goals: [['fence', 40], ['barrow', 30]], walkers: 26,
     layout(b) {
       // Four pens: lambs, piglets, cows and a brood of chicks.
       pen(b, -8.5, -12.5, 9.6, 7.2); b.grid('lamb', -8.5, -12.5, 4, 3, 1.1);
@@ -170,7 +170,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 30, d: 40, time: 210, goals: [['tractor', 18], ['milk', 80]], walkers: 28,
+    world: 'farm', w: 30, d: 40, time: 175, goals: [['tractor', 18], ['milk', 80]], walkers: 28,
     layout(b) {
       // The dairy: milk cans by the churn-full, a herd of cows, and a silo ringed with more cans.
       b.grid('milk', -10, -15.5, 7, 4, 0.62); b.scatter('milk', 14);
@@ -204,7 +204,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 31, d: 42, time: 235, goals: [['barn', 1], ['tractor', 8], ['pumpkin', 90]], walkers: 30,
+    world: 'farm', w: 31, d: 42, time: 185, goals: [['barn', 1], ['tractor', 8], ['pumpkin', 90]], walkers: 30,
     layout(b) {
       // The barnyard: the barn in a ring of hay and a ring of pumpkins, two silos and two hay carts.
       b.one('barn', 0, -15.5, 0);

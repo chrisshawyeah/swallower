@@ -1,0 +1,18 @@
+name: Tests
+# Every pull request runs the whole suite here before it may be merged; the push to main runs it
+# again in pages.yml before the site ships.
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Rules, levels and the automated player
+        run: node --test test/*.test.mjs
