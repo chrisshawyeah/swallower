@@ -14,18 +14,25 @@ and levels are Swallower's own.
 ## How it plays
 
 - Put a finger down anywhere and drag: the hole goes that way, faster the further the finger is
-  from where it landed (full speed at 42 pixels). Arrow keys or WASD on a computer.
+  from where it landed (full speed after a short drag, about 34 pixels on a phone). It reaches the
+  speed asked for in under a tenth of a second and crosses three quarters of a phone's width a
+  second at every size (3 m/s at size 1 up to 11 m/s at size 12), while the camera stands back so
+  the hole fills 15% of the screen's short side at size 1 and 30% at size 12. Two fingers pinch the
+  view nearer or further (0.7 to 1.6 times; a quick two-finger tap twice puts it back); the mouse
+  wheel or a trackpad's pinch does the same. Arrow keys or WASD on a computer.
 - Anything smaller than the hole that passes over it tips in. Each thing fills the ring round the
   hole; a full ring grows the hole a size (20% wider). Things too big rock on the rim, and the tag
   under the hole says which size takes them.
 - The goal list at the top says what to swallow; a goal still too big carries a "size N" badge,
   in the list and over the thing itself. The clock starts at the first move. Three stars for
   finishing with 40% of the clock left, two for 20%. Each size needs 50% more than the last.
-- Purple prickle balls (from level 7) roll slowly toward a hole that comes near, on a leash. One
-  that falls in shrinks the hole a size (it keeps half that size's meter), slows it for 1.2
-  seconds while it swallows nothing, and makes it spit up to 8 of its latest things (filler
-  first) two to three hole widths away. A hole left with nothing it can swallow while a goal is
-  still too big grows by itself ("Starving!"), so no level can be left unwinnable.
+- Purple prickle balls (from level 7, at most five a level) stand still. Driving right over one
+  costs 5 seconds of the clock (never leaving under 5), never a size; the seconds fly up to the
+  clock. A hole left with nothing it can swallow while a goal is still too big grows by itself
+  ("Starving!"), so no level can be left unwinnable.
+- Boards hold about 1,600 to 10,400 things: thousands of crumbs (petals, beads, pebbles, grain)
+  among the bigger things, and the biggest are worth far more than their size, so a big prize is
+  a real step up.
 - Pickups on the board: Gobble Star, a gold star (a 35% wider hole for 6 seconds), clock (+10 seconds)
   and magnet (pulls things in for 5 seconds). The opening card explains each the first time.
 - The hole has two cartoon eyes on its far rim that look where it goes and blink.
@@ -35,14 +42,17 @@ and levels are Swallower's own.
 
 ## Files
 
-- `js/levels.js`: the things (their size and names), the four scenes, and the 20 levels, laid out
-  with shapes (rings, spirals, hearts, grids, waves) and seeded random spots.
+- `js/levels.js`: the shared things (their size, names and worth) and the builder that lays out
+  the levels with shapes (rings, spirals, hearts, grids, waves, furrowed fields) and seeded random
+  spots. `js/worlds/<scene>.js`: each scene's own things and its five levels;
+  `js/worlds/<scene>-models.js`: their models.
 - `js/logic.js`: the rules, with no drawing. `js/bot.js`: the automated player.
 - `js/render.js`: three.js drawing (the board, the hole's shaft and rim, the things as instanced
   meshes with toon shading and outlines, blob shadows, the camera). `js/models.js`: every thing made
   from rounded shapes in code. `js/fx.js`: pops, words, confetti, arrows. `js/audio.js`: sounds made
   with the Web Audio API.
-- `js/main.js`: the page: the finger, the loop, the cards, the level page, saving, the sound button,
+- `js/camera.js`: how far back the camera stands for a hole of a size on a screen of a shape.
+- `js/main.js`: the page: the finger and the pinch, the loop, the cards, the level page, saving, the sound button,
   and loading a new version when the game is reopened (as Blockers does).
 - `js/report.js`: errors and slow play go to GlitchTip (copied from Blockers; until Swallower has its
   own GlitchTip project it reports into Blockers' project with the tag `game=swallower`). A browser
@@ -58,26 +68,26 @@ to about 80% at level 20, the hardest (`node tools/difficulty.mjs --suggest`).
 
 | Level | Scene | Board (m) | Things | Prickle balls | Goals | Size needed | Clock (s) | Sharp player (s) | Casual player, 3 runs (s, or lost) | Casual stars |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Picnic Park | 7x11 | 59 | 0 | 24 apple | 1 | 20 | 4.97 | 6 / 6 / 6 | 3 3 3 |
-| 2 | Picnic Park | 8x12 | 72 | 0 | 34 cupcake + 10 juice | 1 | 30 | 13.37 | 16 / 14 / 15 | 3 3 3 |
-| 3 | Picnic Park | 9x13 | 88 | 0 | 30 donut + 3 bench | 4 | 30 | 12.5 | 16 / 15 / 15 | 3 3 3 |
-| 4 | Picnic Park | 10x14 | 88 | 0 | 30 sandwich + 5 tree | 3 | 35 | 13 | 19 / 20 / 16 | 3 3 3 |
-| 5 | Picnic Park | 11x15 | 110 | 0 | 40 apple + 1 cart | 7 | 40 | 15.87 | 20 / 19 / 19 | 3 3 3 |
-| 6 | Toy Room | 10x14 | 113 | 0 | 64 block + 14 duck | 1 | 30 | 14.1 | 17 / 17 / 16 | 3 3 3 |
-| 7 | Toy Room | 11x15 | 105 | 2 | 48 crayon + 10 car | 1 | 40 | 16.83 | 24 / 24 / 22 | 3 3 3 |
-| 8 | Toy Room | 12x16 | 84 | 5 | 10 drum + 6 robot | 2 | 35 | 14.43 | 17 / 18 / 21 | 3 3 3 |
-| 9 | Toy Room | 12x17 | 84 | 6 | 18 stacker + 5 toybox | 4 | 35 | 14.93 | 22 / 21 / 22 | 2 3 2 |
-| 10 | Toy Room | 13x18 | 159 | 6 | 1 bed + 56 block | 8 | 75 | 19.93 | 25 / 24 / 29 | 3 3 3 |
-| 11 | Beach Day | 13x18 | 115 | 5 | 60 shell + 18 bucket | 1 | 45 | 27.83 | 25 / 27 / 44 | 3 3 2 |
-| 12 | Beach Day | 14x19 | 120 | 8 | 44 starfish + 20 beachball | 1 | 45 | 25.07 | 30 / 31 / 31 | 2 2 2 |
-| 13 | Beach Day | 15x19 | 112 | 10 | 20 shell + 8 umbrella + 12 chair | 4 | 80 | 49.77 | 62 / 69 / 48 | 2 2 3 |
-| 14 | Beach Day | 15x20 | 115 | 11 | 9 sandcastle + 10 surf | 4 | 45 | 21.27 | 28 / 42 / 28 | 2 2 2 |
-| 15 | Beach Day | 15x21 | 123 | 11 | 1 hut + 30 beachball | 7 | 55 | 23.13 | 49 / 35 / 28 | 2 2 3 |
-| 16 | Sunny Farm | 15x20 | 186 | 12 | 96 carrot + 34 chick | 1 | 40 | 25.8 | 28 / 28 / 39 | 2 2 2 |
-| 17 | Sunny Farm | 16x21 | 143 | 14 | 52 pumpkin + 10 hay | 2 | 75 | 36.1 | 76 / 62 / 51 | 1 2 3 |
-| 18 | Sunny Farm | 17x22 | 131 | 18 | 16 fence + 12 barrow | 3 | 95 | 44.27 | 60 / 48 / 49 | 3 3 3 |
-| 19 | Sunny Farm | 17x23 | 138 | 13 | 7 tractor + 32 milk | 5 | 90 | 35.23 | 87 / 77 / 72 | 1 2 2 |
-| 20 | Sunny Farm | 18x24 | 191 | 15 | 1 barn + 4 tractor + 38 pumpkin | 9 | 50 | 24.9 | 36 / 36 / 36 | 3 2 3 |
+| 1 | Picnic Park | 12x20 | 1,579 | 0 | 60 apple + 12 flowerpot | 1 | 25 | 9.77 | 11 / 12 / 12 | 3 3 3 |
+| 2 | Picnic Park | 14x21 | 2,045 | 0 | 85 cupcake + 25 juice | 1 | 25 | 10.2 | 11 / 12 / 12 | 3 3 3 |
+| 3 | Picnic Park | 16x23 | 2,348 | 0 | 75 donut + 8 bench | 6 | 30 | 12.67 | 14 / 15 / 15 | 3 3 3 |
+| 4 | Picnic Park | 17x25 | 2,684 | 0 | 75 sandwich + 12 tree | 6 | 40 | 18.67 | 20 / 20 / 21 | 3 3 3 |
+| 5 | Picnic Park | 19x27 | 3,241 | 0 | 100 apple + 2 cart | 10 | 45 | 20.97 | 25 / 23 / 27 | 3 3 2 |
+| 6 | Toy Room | 17x25 | 2,679 | 0 | 160 block + 35 duck | 1 | 90 | 38.37 | 50 / 53 / 50 | 3 3 3 |
+| 7 | Toy Room | 19x27 | 2,926 | 2 | 120 crayon + 25 car | 3 | 100 | 49.93 | 62 / 57 / 58 | 2 3 3 |
+| 8 | Toy Room | 21x28 | 3,287 | 2 | 25 drum + 15 robot | 5 | 110 | 55.2 | 66 / 67 / 72 | 3 3 3 |
+| 9 | Toy Room | 21x30 | 3,631 | 2 | 45 stacker + 12 toybox | 7 | 140 | 64.5 | 86 / 86 / 87 | 3 3 3 |
+| 10 | Toy Room | 23x31 | 4,143 | 4 | 1 bed + 1 dollhouse + 140 block | 11 | 155 | 78.73 | 97 / 97 / 90 | 3 3 3 |
+| 11 | Beach Day | 23x31 | 3,597 | 3 | 150 shell + 45 bucket | 1 | 115 | 57.63 | 87 / 66 / 73 | 2 3 2 |
+| 12 | Beach Day | 24x34 | 3,833 | 3 | 110 starfish + 50 beachball | 2 | 120 | 67.6 | 86 / 72 / 83 | 2 2 2 |
+| 13 | Beach Day | 26x33 | 4,235 | 3 | 50 shell + 20 umbrella + 30 chair | 7 | 145 | 80.8 | 96 / 102 / 99 | 3 2 2 |
+| 14 | Beach Day | 26x35 | 5,241 | 3 | 22 sandcastle + 25 surf | 6 | 160 | 89.77 | 101 / 111 / 114 | 2 2 2 |
+| 15 | Beach Day | 26x37 | 5,464 | 3 | 2 hut + 75 beachball | 10 | 195 | 110.93 | 147 / 140 / 140 | 2 2 2 |
+| 16 | Sunny Farm | 26x35 | 5,149 | 4 | 240 carrot + 85 chick | 1 | 150 | 77.5 | 96 / 108 / 107 | 2 2 2 |
+| 17 | Sunny Farm | 28x37 | 5,671 | 4 | 130 pumpkin + 25 hay | 5 | 170 | 93.57 | 130 / 128 / 125 | 2 2 2 |
+| 18 | Sunny Farm | 30x38 | 6,818 | 3 | 40 fence + 30 barrow | 6 | 210 | 121.47 | 163 / 153 / 161 | 2 2 2 |
+| 19 | Sunny Farm | 30x40 | 7,780 | 4 | 18 tractor + 80 milk | 8 | 210 | 131.33 | 163 / 165 / 163 | 2 2 2 |
+| 20 | Sunny Farm | 31x42 | 10,421 | 5 | 1 barn + 8 tractor + 90 pumpkin | 12 | 235 | 140.8 | 181 / 189 / 187 | 2 2 2 |
 
 ## Check it
 
@@ -87,9 +97,17 @@ to about 80% at level 20, the hardest (`node tools/difficulty.mjs --suggest`).
   `node tools/difficulty.mjs --suggest | node tools/apply-clocks.mjs` sets the clocks from them.
 - `node tools/shots.mjs <dir>`: screenshots at 390x844 and 1280x800, failing on any script error.
 - `node tools/perf.mjs`: at phone size while the automated player plays, what one step of the
-  rules and one drawing cost the processor (on um690, a step is about 0.03 ms and a drawing 2 to
-  7 ms, of a 16.7 ms frame). No box here has a graphics card a browser can use, so frames a
-  second there only compare levels.
+  rules and one drawing cost the processor, and the triangles drawn a frame. On um690, level 20
+  (10,421 things) costs a frame about 3 ms of its own work at p95 with the hole at size 1 and
+  about 6 ms at size 12 (`--size 12`, the camera furthest back, about 310,000 triangles), of a
+  16.7 ms frame; a step of the rules is 0.05 to 0.2 ms. No box here has a graphics card a
+  browser can use, so frames a second there only compare levels. `--bench 10000` plays a stress
+  board of 10,000 crumbs; `--budget` fails a frame's own work over 8 ms, a step of the rules over
+  0.2 ms, or over 1,000,000 triangles drawn.
+- `node tools/speed.mjs`: the hole's top speed, the camera's distance and the hole's share of the
+  screen size by size, beside Hole.io's numbers.
+- `node tools/bench.mjs`: how fast the rules and the automated player run on a board of 10,000
+  things, step by step and whole games.
 - `node tools/reopen-check.mjs`: the page loads a new version when reopened, at once if untouched,
   else at the level's end.
 - `bash tools/test-remote.sh`: the tests on um690, from an exact copy of this checkout.

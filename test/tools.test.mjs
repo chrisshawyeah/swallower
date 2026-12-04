@@ -7,15 +7,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LEVELS, KINDS, buildLevel } from '../js/levels.js';
-import { sizeToFit, valueOf, needFor } from '../js/logic.js';
+import { sizeToFit, valueOf, needFor, need0For } from '../js/logic.js';
 
-// tools/apply-clocks.mjs run on a copy of js/levels.js, so the real one is never touched.
+// tools/apply-clocks.mjs run on a copy of js/levels.js and the world files, so the real ones are
+// never touched.
 async function applyClocks(input) {
   const dir = mkdtempSync(join(tmpdir(), 'swallower-clocks-'));
   try {
-    mkdirSync(join(dir, 'tools')); mkdirSync(join(dir, 'js'));
+    mkdirSync(join(dir, 'tools')); mkdirSync(join(dir, 'js/worlds'), { recursive: true });
     copyFileSync(new URL('../tools/apply-clocks.mjs', import.meta.url), join(dir, 'tools/apply-clocks.mjs'));
     copyFileSync(new URL('../js/levels.js', import.meta.url), join(dir, 'js/levels.js'));
+    for (const w of ['park', 'toys', 'beach', 'farm']) copyFileSync(new URL(`../js/worlds/${w}.js`, import.meta.url), join(dir, `js/worlds/${w}.js`));
     const run = spawnSync(process.execPath, [join(dir, 'tools/apply-clocks.mjs')], { input, encoding: 'utf8' });
     const { LEVELS: after } = await import(pathToFileURL(join(dir, 'js/levels.js')).href);
     return { status: run.status, clocks: after.map(l => l.time) };
@@ -39,7 +41,7 @@ test('difficulty.mjs scores its table on each level\'s own clock, with --suggest
   }
   // Growth room counts only what the hole takes before the size the biggest goal needs.
   const lv20 = buildLevel(19), need = Math.max(...lv20.goals.map(g => sizeToFit(g.kind)));
-  let xpNeed = 0; for (let s = 1; s < need; s++) xpNeed += needFor(s);
+  let xpNeed = 0; for (let s = 1; s < need; s++) xpNeed += needFor(s, need0For(lv20.items));
   const helps = lv20.items.filter(i => !KINDS[i.kind].hazard && !KINDS[i.kind].pickup && sizeToFit(i.kind) < need).reduce((a, i) => a + valueOf(i.kind), 0);
   assert.equal(plain[19].growthRoom, +(helps / xpNeed).toFixed(2));
   assert.ok(lv20.items.some(i => sizeToFit(i.kind) >= need && !KINDS[i.kind].hazard && valueOf(i.kind) > 0), 'level 20 has things that do not count');

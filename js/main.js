@@ -2,11 +2,12 @@
 // the page of every level, saving, sound, and loading a new version when the game is reopened.
 // The rules live in js/logic.js, the drawing in js/render.js and js/fx.js.
 import { LEVELS, KINDS, WORLDS, buildLevel } from './levels.js';
-import { Game, sizeToFit } from './logic.js';
+import { Game, sizeToFit, STING_COST } from './logic.js';
 import { Sound, Buzz } from './audio.js';
 import { Fx } from './fx.js';
 import { Render } from './render.js';
 import { Driver } from './bot.js';
+import { ZOOM_MIN, ZOOM_MAX } from './camera.js';
 
 const $ = id => document.getElementById(id);
 const KEY = {
@@ -14,6 +15,7 @@ const KEY = {
   stars: 'swallower.stars',     // the best stars won on each level, "3,2,0,..."
   sound: 'swallower.sound',     // "0" when the sound is off
   update: 'swallower.update-to', // the version the page last reloaded to load, and when
+  zoom: 'swallower.zoom',       // the pinch: how far back the camera stands, 1 as it comes
 };
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -23,10 +25,12 @@ const store = {
 const BUILD = document.querySelector('meta[name="build"]')?.content || 'dev';
 const params = new URLSearchParams(location.search);
 const AUTOPLAY = params.get('autoplay'); // "sharp" or "casual": the automated player has the finger (checks only)
+// ?bench=10000 plays a stress board of that many crumbs instead of the level (js/bench.js), for the
+// frame-time check (tools/perf.mjs) only; its module loads only then (see the end of this file).
+let benchBoard = null;
 
 const STEP = 1 / 60;        // the rules advance in steps this long
-const REACH = 42;           // pixels of drag for full speed
-const DEAD = 5;             // pixels of drag that do nothing yet
+const DEAD = 4;             // pixels of drag that do nothing yet
 const CHEERS = [[6, 'Yum!'], [12, 'Munch!'], [20, 'Gobble!'], [30, 'Feast!'], [45, 'Bottomless!']];
 const PICKUP_WORDS = { gulp: 'Gobble Star!', clock: '+10 seconds!', magnet: 'Magnet!' };
 
@@ -44,6 +48,9 @@ let bestStars = String(store.get(KEY.stars) || '').split(',').map(Number).map(n 
 while (bestStars.length < LEVELS.length) bestStars.push(0);
 bestStars.length = LEVELS.length;
 let endTimer = 0, lastSecond = -1, tagHot = 0, tagText = '', tagSize = 0;
+// Crumbs are worth a fraction of a point each: their points rise as a whole "+1" once they add up
+// to one, not as a pile of "+0.15".
+let crumbPoints = 0;
 
 // ---------- sound and its button ----------
 const soundBtn = $('sound');
@@ -96,12 +103,12 @@ function start(n) {
   n = Math.max(0, Math.min(LEVELS.length - 1, n));
   if (newBuild && reloadAt(n)) return; // a level boundary: a new version loads now
   clearTimeout(endTimer);
-  tagHot = 0;
-  touch = null; keys.clear(); // a finger or key held from the last level does not start this one
+  tagHot = 0; crumbPoints = 0;
+  touch = null; keys.clear(); fingers.clear(); pinch = null; // a finger or key held from the last level does not start this one
   fx.clear();
   current = n;
   store.set(KEY.level, n);
-  game = new Game(n);
+  game = benchBoard ? benchBoard() : new Game(n);
   driver = AUTOPLAY ? new Driver(game, { style: AUTOPLAY === 'casual' ? 'casual' : 'sharp' }) : null;
   render.load(game);
   const world = WORLDS[game.lv.world];
@@ -134,7 +141,7 @@ function hintsFor(n) {
   if (n === 0) out.push([FINGER, desktop ? 'Arrow keys, or drag anywhere, to move the hole' : 'Drag anywhere to move the hole']);
   const big = game.goals.filter(g => sizeToFit(g.kind) > 1).sort((a, b) => sizeToFit(b.kind) - sizeToFit(a.kind))[0];
   if (big) out.push([img(big.kind), `Grow to size ${sizeToFit(big.kind)} to swallow ${big.count === 1 ? 'the ' + KINDS[big.kind].name : 'the ' + KINDS[big.kind].names}`]);
-  if (game.items.some(i => i.kind === 'grump')) out.push([img('grump'), 'Purple prickle balls roll at you: one shrinks the hole and makes it spit things out']);
+  if (game.items.some(i => i.kind === 'grump')) out.push([img('grump'), `Steer round the purple prickle balls: each one the hole runs over costs ${STING_COST} seconds`]);
   for (const kind of ['gulp', 'clock', 'magnet']) {
     const first = LEVELS.findIndex((_, k) => k <= n && buildLevelKinds(k).has(kind));
     if (first === n) out.push([img(kind), PICKUP_TIPS[kind]]);
@@ -150,14 +157,43 @@ function buildLevelKinds(k) {
 
 // ---------- the finger ----------
 // A floating stick: put a finger down anywhere and drag; the hole goes that way, faster the
-// further the finger is from where it landed, up to REACH pixels. Beyond that, where it landed
-// follows the finger, so turning round is instant.
+// further the finger is from where it landed, full speed at reach() pixels. Beyond that, where it
+// landed follows the finger, so turning round is instant. The reach is a short drag (34 pixels on
+// a 390-wide phone), so the hole answers the finger at once.
 let touch = null; // { id, ax, ay, x, y }
 let touchedAt = 0;
 const keys = new Set();
 const gl = $('gl');
+const reach = () => Math.max(28, Math.min(44, 0.088 * Math.min(fx.w, fx.h)));
+// The pinch: two fingers set how far back the camera stands, ZOOM_MIN (nearer) to ZOOM_MAX
+// (further), kept on the device; a quick two-finger tap twice puts it back to 1. The mouse wheel,
+// and a trackpad's pinch, do the same on a desktop. Steering waits while two fingers are down,
+// and the finger left steers again from where it is, so nothing jumps. The page itself never
+// zooms, and the hole's speed never follows the zoom.
+const clampZoom = z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number.isFinite(z) && z > 0 ? z : 1));
+function setZoom(z) { render.zoom = clampZoom(z); store.set(KEY.zoom, render.zoom.toFixed(3)); }
+render.zoom = clampZoom(Number(store.get(KEY.zoom) || 1));
+const fingers = new Map(); // every finger down on the board: id -> { x, y }
+let pinch = null;          // { d0, z0, t0 }: the fingers' spread, the zoom and the time when it began
+let twoTapAt = 0;          // when the last quick two-finger tap ended
+const spread = () => { const [a, b] = fingers.values(); return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)); };
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, e => e.preventDefault()); // Safari's own page zoom
+gl.addEventListener('wheel', e => {
+  e.preventDefault();
+  const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1); // lines or pages, in pixels
+  setZoom(render.zoom * Math.exp(px * (e.ctrlKey ? 0.01 : 0.0015))); // a trackpad's pinch comes as small steps with Ctrl
+}, { passive: false });
 gl.addEventListener('pointerdown', e => {
-  if (touch || !game || (state !== 'play' && state !== 'intro' && state !== 'paused')) return;
+  if (e.isPrimary) fingers.clear(); // the first finger of a new touch: none of the old ones is still down
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size === 2) {
+    pinch = { d0: spread(), z0: render.zoom, t0: Date.now() };
+    touch = null;
+    try { gl.setPointerCapture(e.pointerId); } catch { /* not every browser */ }
+    e.preventDefault();
+    return;
+  }
+  if (touch || pinch || !game || (state !== 'play' && state !== 'intro' && state !== 'paused')) return;
   touchedAt = Date.now();
   touch = { id: e.pointerId, ax: e.clientX, ay: e.clientY, x: e.clientX, y: e.clientY };
   try { gl.setPointerCapture(e.pointerId); } catch { /* not every browser */ }
@@ -166,12 +202,29 @@ gl.addEventListener('pointerdown', e => {
   e.preventDefault();
 });
 gl.addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId);
+  if (f) { f.x = e.clientX; f.y = e.clientY; }
+  if (pinch) { if (fingers.size >= 2) setZoom(pinch.z0 * (pinch.d0 / spread())); return; }
   if (!touch || e.pointerId !== touch.id) return;
   touch.x = e.clientX; touch.y = e.clientY;
-  const dx = touch.x - touch.ax, dy = touch.y - touch.ay, d = Math.hypot(dx, dy);
-  if (d > REACH) { touch.ax = touch.x - (dx / d) * REACH; touch.ay = touch.y - (dy / d) * REACH; }
+  const dx = touch.x - touch.ax, dy = touch.y - touch.ay, d = Math.hypot(dx, dy), r = reach();
+  if (d > r) { touch.ax = touch.x - (dx / d) * r; touch.ay = touch.y - (dy / d) * r; }
 });
-const lift = e => { if (touch && e.pointerId === touch.id) touch = null; };
+const lift = e => {
+  fingers.delete(e.pointerId);
+  if (pinch) {
+    if (fingers.size >= 2) return;
+    // A quick two-finger tap that hardly zoomed, twice within half a second, puts the zoom back to 1.
+    if (Date.now() - pinch.t0 < 250 && Math.abs(render.zoom - pinch.z0) < 0.03) {
+      if (Date.now() - twoTapAt < 500) { setZoom(1); twoTapAt = 0; } else twoTapAt = Date.now();
+    }
+    pinch = null;
+    const [id, p] = [...fingers][0] || [];
+    touch = p && (state === 'play' || state === 'intro') ? { id, ax: p.x, ay: p.y, x: p.x, y: p.y } : null;
+    return;
+  }
+  if (touch && e.pointerId === touch.id) touch = null;
+};
 gl.addEventListener('pointerup', lift);
 gl.addEventListener('pointercancel', lift);
 gl.addEventListener('lostpointercapture', lift);
@@ -190,7 +243,7 @@ window.addEventListener('keydown', e => {
   if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && game) { e.preventDefault(); openLevels(); } // the level page is the pause
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
-window.addEventListener('blur', () => { keys.clear(); touch = null; });
+window.addEventListener('blur', () => { keys.clear(); touch = null; fingers.clear(); pinch = null; });
 // The finger as a direction on the board: screen right is +x, screen down is +z.
 function fingerInput() {
   let x = 0, z = 0;
@@ -199,24 +252,25 @@ function fingerInput() {
   if (!touch) return [0, 0];
   const dx = touch.x - touch.ax, dy = touch.y - touch.ay, d = Math.hypot(dx, dy);
   if (d < DEAD) return [0, 0];
-  const m = Math.min(1, (d - DEAD) / (REACH - DEAD)) ** 0.8;
+  const m = Math.min(1, (d - DEAD) / (reach() - DEAD)) ** 0.8;
   return [(dx / d) * m, (dy / d) * m];
 }
 
 // ---------- the loop ----------
 let last = performance.now(), acc = 0, warmTick = 0, warmNext = 0;
 // What each frame's own work cost, the last 600 frames, for the frame-time check (tools/perf.mjs):
-// the whole frame, one step of the rules (a slow frame runs several), and the drawing (setting up
-// every thing's place, and the calls to the graphics).
-const cost = { frame: new Float32Array(600), step: new Float32Array(600), draw: new Float32Array(600), n: 0 };
-let stepMs = 0, drawMs = 0;
+// the whole frame, one step of the rules with the page's answer to it (sounds, numbers; a slow frame
+// runs several), the rules' step alone, the drawing (setting up every thing's place, and the calls to
+// the graphics), and the triangles the graphics drew (shadows included).
+const cost = { frame: new Float32Array(600), step: new Float32Array(600), rules: new Float32Array(600), draw: new Float32Array(600), tris: new Float32Array(600), n: 0 };
+let stepMs = 0, rulesMs = 0, drawMs = 0, drawnTris = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const t0 = performance.now();
-  stepMs = 0; drawMs = 0;
+  stepMs = 0; rulesMs = 0; drawMs = 0; drawnTris = 0;
   work(now);
   const i = cost.n++ % 600;
-  cost.frame[i] = performance.now() - t0; cost.step[i] = stepMs; cost.draw[i] = drawMs;
+  cost.frame[i] = performance.now() - t0; cost.step[i] = stepMs; cost.rules[i] = rulesMs; cost.draw[i] = drawMs; cost.tris[i] = drawnTris;
 }
 function work(now) {
   // A late frame (a busy phone, a slow browser) catches the rules up to the clock, up to a tenth of
@@ -232,11 +286,13 @@ function work(now) {
   acc += dt;
   let steps = 0;
   const t1 = performance.now();
-  while (acc >= STEP && steps < 8) { handle(game.step(STEP)); acc -= STEP; steps++; }
+  while (acc >= STEP && steps < 8) { const r = performance.now(), ev = game.step(STEP); rulesMs += performance.now() - r; handle(ev); acc -= STEP; steps++; }
   if (steps === 8) acc = 0;
   const t2 = performance.now();
   stepMs = steps ? (t2 - t1) / steps : 0;
+  rulesMs = steps ? rulesMs / steps : 0;
   render.update(dt, game);
+  drawnTris = render.renderer?.info.render.triangles ?? 0; // (the page checks' stand-in draws nothing)
   overlay(dt);
   drawMs = performance.now() - t2;
   // While nobody is playing (the opening card, a card between levels), the level page's pictures
@@ -254,15 +310,22 @@ function handle(events) {
       sound.gulp(e.combo, big);
       buzz.tick(big ? 0 : 70);
       render.gulp(e.value >= 4);
-      fx.pop(at.x, at.y - 10, `+${e.value}`, e.goal ? 'gold' : 'plain');
-      if (e.value >= 4) { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffffff', c.r * 0.9, c.r * 1.6, 0.35, 5); }
+      if (e.value >= 1) fx.pop(at.x, at.y - 10, `+${e.value}`, e.goal ? 'gold' : 'plain');
+      else if ((crumbPoints += e.value) >= 1 - 1e-9) {
+        const whole = Math.floor(crumbPoints + 1e-9);
+        crumbPoints -= whole;
+        fx.pop(at.x, at.y - 10, `+${whole}`, e.goal ? 'gold' : 'plain');
+      }
+      if (e.value >= 4) { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffffff', c.r * 0.9, c.r * 1.6, 0.35, 5, true); }
       if (e.goal) bumpGoal(e.kind);
       for (const [n, w] of CHEERS) if (e.combo === n) fx.word(w, '#ffffff', 40);
     } else if (e.type === 'size') {
       render.sizeUp(); sound.sizeUp(); buzz.tick(0);
       tagHot = 0; // "Size N eats this" may be this size now
-      { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffd23f', c.r, c.r * 2.4, 0.6, 9); }
-      fx.word(e.starving ? `Starving! Size ${e.size}` : `Size ${e.size}!`, '#ffd23f', 46);
+      // A ring from the rim out to twice the hole in 0.38 s, riding with the hole, and the new size
+      // for 0.6 s; the camera holds still a moment (js/render.js), so the hole is seen to grow.
+      { const c = holeOnScreen(); fx.ring(c.x, c.y, '#ffd23f', c.r, c.r * 2, 0.38, 9, true); }
+      fx.word(e.starving ? `Starving! Size ${e.size}` : `Size ${e.size}!`, '#ffd23f', 46, 0.6);
       markReady();
     } else if (e.type === 'goal') {
       sound.goal();
@@ -272,8 +335,11 @@ function handle(events) {
     } else if (e.type === 'ouch') {
       sound.ouch(); buzz.tick(0);
       fx.word('Ouch!', '#c58cff', 48);
-      { const c = holeOnScreen(); fx.pop(c.x, c.y - c.r * 0.9, e.shrank ? 'Size down' : 'Spat out!', 'bad'); if (e.lostGoals) fx.pop(c.x + 40, c.y - c.r * 0.9 - 30, `−${e.lostGoals}`, 'bad'); }
-      for (const kind of e.kinds) bumpGoal(kind);
+      // It costs time, never size: the seconds it took fly from the hole to the clock in 0.4 s.
+      if (e.took > 0) {
+        const c = holeOnScreen(), k = clockEl.getBoundingClientRect();
+        fx.pop(c.x, c.y - c.r * 0.9, `−${Math.round(e.took)} s`, 'bad', { x: (k.left + k.right) / 2, y: (k.top + k.bottom) / 2, life: 0.4 });
+      }
       markReady();
     } else if (e.type === 'pickup') {
       sound.pickup(); buzz.tick(0);
@@ -296,6 +362,7 @@ function holeOnScreen() {
 // The hole's size tag, arrows to goal things out of sight, and the finger's ring.
 function overlay(dt) {
   const h = game.hole;
+  fx.hole = holeOnScreen(); // the rings that ride with the hole
   if (state === 'play' || state === 'intro') {
     markReady(); // a Gobble Star coming and going changes what the hole takes
     const p = render.project(h.x, 0, h.z + h.R * 1.35);
@@ -341,7 +408,7 @@ function overlay(dt) {
     }
   } else { fx.tag = null; fx.arrows = []; fx.badges = []; }
   if (state === 'intro' && !intro.hidden) fx.arrows = [];
-  fx.finger = touch && state === 'play' && !driver ? { ax: touch.ax, ay: touch.ay, x: touch.x, y: touch.y, reach: REACH } : null;
+  fx.finger = touch && state === 'play' && !driver ? { ax: touch.ax, ay: touch.ay, x: touch.x, y: touch.y, reach: reach() } : null;
   fx.draw(dt);
 }
 
@@ -451,7 +518,7 @@ $('resume').addEventListener('click', () => { sound.tap(); if (state === 'paused
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     hiddenAt = Date.now();
-    touch = null; keys.clear();
+    touch = null; keys.clear(); fingers.clear(); pinch = null;
     if (game && state === 'play' && !levelsBox.open) { // the open level page is the pause already
       game.paused = true; state = 'paused';
       $('intro-title').textContent = 'Paused';
@@ -474,7 +541,7 @@ addEventListener('resize', () => { render.resize(); fx.resize(); });
 // loads only when nothing is lost by it: before the first move of a level, on a card between
 // levels, or reopened and not touched since (the level then starts again; levels are short).
 // (The shape of this comes from Blockers' js/main.js.)
-const FRESH = ['index.html', 'css/game.css', 'fonts/nunito.woff2', 'js/main.js', 'js/levels.js', 'js/logic.js', 'js/bot.js', 'js/render.js', 'js/models.js', 'js/fx.js', 'js/audio.js', 'js/report.js',
+const FRESH = ['index.html', 'css/game.css', 'fonts/nunito.woff2', 'js/main.js', 'js/levels.js', 'js/logic.js', 'js/bot.js', 'js/render.js', 'js/camera.js', 'js/models.js', 'js/fx.js', 'js/audio.js', 'js/report.js',
   'vendor/three.module.js', 'vendor/three.core.js', 'vendor/RoundedBoxGeometry.js'];
 const AWAY_MS = 30000, CHECK_MS = 20000, LIVE_MS = 8000, RETRY_MS = 60000;
 let newBuild = '', checking = 0, hiddenAt = 0, reopenedAt = 0;
@@ -538,7 +605,8 @@ const asked = Number(params.get('level'));
 let first = Number.isFinite(asked) && asked >= 1 ? asked - 1 : Number(store.get(KEY.level)) || 0;
 if (params.has('level') || params.has('updated')) { const u = new URL(location.href); u.searchParams.delete('level'); u.searchParams.delete('updated'); history.replaceState(null, '', u.href); }
 first = Math.max(0, Math.min(LEVELS.length - 1, Math.round(first)));
-start(first);
+if (params.has('bench')) import('./bench.js').then(m => { benchBoard = () => m.benchGame(Number(params.get('bench')) || 10000); start(first); });
+else start(first);
 $('loading').hidden = true;
 requestAnimationFrame(frame);
 
@@ -551,6 +619,9 @@ globalThis.swallower = {
   get waiting() { return newBuild; }, // a new version fetched and waiting for a safe moment to load
   start,
   // Oldest first: once the ring has wrapped, the oldest frame is at slot n % 600.
-  frameCost() { const k = Math.min(cost.n, 600), at = cost.n - k, read = a => Array.from({ length: k }, (_, j) => a[(at + j) % 600]); return { frame: read(cost.frame), step: read(cost.step), draw: read(cost.draw) }; },
+  frameCost() { const k = Math.min(cost.n, 600), at = cost.n - k, read = a => Array.from({ length: k }, (_, j) => a[(at + j) % 600]); return { frame: read(cost.frame), step: read(cost.step), rules: read(cost.rules), draw: read(cost.draw), tris: read(cost.tris) }; },
   get held() { return game ? { level: current + 1, things: game.items.length, size: game.hole.size } : null; },
+  // The hole on the screen (its middle and radius in pixels), the screen, the pinch and the
+  // camera's distance, for the checks of the camera (tools/speed.mjs says what they should be).
+  get view() { return game ? { ...holeOnScreen(), w: fx.w, h: fx.h, zoom: render.zoom, dist: render.camDist } : null; },
 };

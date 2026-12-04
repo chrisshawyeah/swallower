@@ -2,9 +2,9 @@
 // (js/bot.js) with time to spare, and harder as they go.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { LEVELS, KINDS, WORLDS, buildLevel } from '../js/levels.js';
-import { sizeToFit, valueOf, needFor, MAX_SIZE } from '../js/logic.js';
+import { sizeToFit, valueOf, needFor, need0For, MAX_SIZE } from '../js/logic.js';
 import { playLevel } from '../js/bot.js';
 
 const levels = LEVELS.map((_, n) => buildLevel(n));
@@ -16,8 +16,11 @@ test('20 levels in four scenes of five', () => {
 });
 
 test('every kind has a model', () => {
-  const src = readFileSync(new URL('../js/models.js', import.meta.url), 'utf8');
-  for (const kind of Object.keys(KINDS)) assert.match(src, new RegExp(`\\n  ${kind}: s =>`), kind);
+  // The shared models are in js/models.js, each world's in js/worlds/<world>-models.js.
+  const files = ['models.js', ...readdirSync(new URL('../js/worlds/', import.meta.url)).filter(f => f.endsWith('-models.js')).map(f => `worlds/${f}`)];
+  const src = files.map(f => readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8')).join('\n');
+  // A world's file may build its models inside a function, so a model may sit deeper in.
+  for (const kind of Object.keys(KINDS)) assert.match(src, new RegExp(`\\n {2,}${kind}: s =>`), kind);
 });
 
 test('every thing stands on its board, apart from the others, and every shape placed whole', () => {
@@ -40,7 +43,8 @@ test('every goal can be met: enough of each kind, and enough to grow on for the 
     }
     const need = Math.max(...lv.goals.map(g => sizeToFit(g.kind)));
     let xpNeed = 0;
-    for (let s = 1; s < need; s++) xpNeed += needFor(s);
+    // The board's own growth steps (need0For: a bigger board asks more of each size).
+    for (let s = 1; s < need; s++) xpNeed += needFor(s, need0For(lv.items));
     // Only what the hole takes before it reaches that size counts, as in tools/difficulty.mjs: a
     // thing that needs the size (or a bigger one) cannot help it get there.
     const xp = lv.items.reduce((a, i) => a + (KINDS[i.kind].hazard || KINDS[i.kind].pickup || sizeToFit(i.kind) >= need ? 0 : valueOf(i.kind)), 0);
@@ -50,11 +54,14 @@ test('every goal can be met: enough of each kind, and enough to grow on for the 
 
 const sharp = LEVELS.map((_, n) => playLevel(n, { style: 'sharp' }));
 const casual = LEVELS.map((_, n) => [1, 2, 3].map(seed => playLevel(n, { style: 'casual', seed })));
+// The clock a run took: the time it played, or more when prickle balls took seconds off the clock
+// (as tools/difficulty.mjs counts it), so a sting can never hide in the bands below.
+const took = r => Math.max(r.time, r.used);
 
 test('the sharp automated player wins every level with time to spare', () => {
   for (const r of sharp) {
     assert.ok(r.won, `level ${r.level} lost: ${JSON.stringify(r.missing)}`);
-    assert.ok(r.time <= r.clock * 0.75, `level ${r.level}: ${r.time}s of ${r.clock}s`);
+    assert.ok(took(r) <= r.clock * 0.75, `level ${r.level}: ${took(r)}s of ${r.clock}s`);
   }
 });
 
@@ -69,7 +76,7 @@ test('difficulty rises: each scene asks more of the player than the one before',
   // set from it), how long the sharp player plays, and the prickle balls, by scene.
   const order = ['park', 'toys', 'beach', 'farm'];
   const levelsOf = w => LEVELS.map((l, n) => n).filter(n => LEVELS[n].world === w);
-  const mid = n => [...casual[n].map(r => r.time)].sort((a, b) => a - b)[1] / LEVELS[n].time;
+  const mid = n => [...casual[n].map(took)].sort((a, b) => a - b)[1] / LEVELS[n].time;
   const share = order.map(w => levelsOf(w).reduce((a, n) => a + mid(n), 0) / 5);
   const time = order.map(w => levelsOf(w).reduce((a, n) => a + sharp[n].time, 0) / 5);
   const hazards = order.map(w => levels.filter(l => l.world === w).reduce((a, l) => a + l.items.filter(i => KINDS[i.kind].hazard).length, 0));

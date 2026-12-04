@@ -4,10 +4,9 @@
 import * as THREE from 'three';
 import { KINDS, WORLDS, rng } from './levels.js';
 import { geometryFor } from './models.js';
-import { FALL_TIME, MAX_SIZE, POP_TIME } from './logic.js';
+import { FALL_TIME, MAX_SIZE } from './logic.js';
 
-const PITCH = THREE.MathUtils.degToRad(56); // the camera looks down this steeply
-const FOV = 38;
+import { PITCH, FOV, camDist, moving } from './camera.js'; // how the camera looks down, and how far back it stands
 const OUTLINE = new THREE.Color('#2a1a3d');
 const DEPTH = 2.4; // the shaft's depth, in hole radii
 
@@ -172,6 +171,41 @@ function shadowTexture() {
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpP = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpAx = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+const tmpC = new THREE.Color(), frustum = new THREE.Frustum();
+
+// Kinds this small (their radius, m) have no outline: on a board of thousands of crumbs it would
+// double their triangles for a line too thin to see. tools/tris.mjs counts the same way.
+export const OUTLINE_R = 0.2;
+
+// The board is cut into squares TILE m wide for drawing: each frame only the squares the camera
+// can see are drawn. The edge squares reach far past the board, so nothing is left out.
+const TILE = 4;
+function tilesFor(w, d) {
+  const x0 = -w / 2 - 1, z0 = -d / 2 - 1, nx = Math.ceil((w + 2) / TILE), nz = Math.ceil((d + 2) / TILE), n = nx * nz;
+  const T = { x0, z0, nx, nz, n, box: Array.from({ length: n }, () => new THREE.Box3()), pad: new Float32Array(n), top: new Float32Array(n), seen: new Uint8Array(n) };
+  for (let t = 0; t < n; t++) tileBox(T, t);
+  return T;
+}
+function tileAt(T, x, z) {
+  const i = Math.min(T.nx - 1, Math.max(0, Math.floor((x - T.x0) / TILE)));
+  const j = Math.min(T.nz - 1, Math.max(0, Math.floor((z - T.z0) / TILE)));
+  return i + j * T.nx;
+}
+// A square's box: its things' widest reach around it, from below the ground (a thing sinking
+// into the hole) to its tallest thing's top.
+function tileBox(T, t) {
+  const i = t % T.nx, j = (t - i) / T.nx, p = T.pad[t], far = 100;
+  T.box[t].min.set(i ? T.x0 + i * TILE - p : -far, -3, j ? T.z0 + j * TILE - p : -far);
+  T.box[t].max.set(i < T.nx - 1 ? T.x0 + (i + 1) * TILE + p : far, T.top[t], j < T.nz - 1 ? T.z0 + (j + 1) * TILE + p : far);
+}
+// Send only the numbers `from` up to `to` of an instance list to the graphics card.
+function upload(attr, to, from = 0) {
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(from, to - from);
+  attr.needsUpdate = true;
+}
+// A thing has a blob shadow under it while it stands on the ground (not on another thing).
+const casts = it => it.on == null && (it.state === 'ground' || (it.state === 'falling' && it.fallT <= 0));
 
 export class Render {
   constructor(canvas) {
@@ -192,6 +226,7 @@ export class Render {
     this.camDist = 12;
     this.camAt = new THREE.Vector3();
     this.kick = 0;
+    this.zoom = 1; // the player's pinch (js/main.js), a multiple of the camera's distance
     this.time = 0;
     this.resize();
   }
@@ -308,38 +343,75 @@ export class Render {
     this.blink = 2;
     L.add(H);
 
-    // The things: one instanced mesh (and its outline) per kind.
+    // The things: one instanced mesh per kind, and an outline for kinds big enough to show one.
+    // Each thing's place, tilt and size is kept in its kind's `mats` (at its `slot`) and worked out
+    // again only when it changes (placeThings); the meshes hold only the things the camera can see
+    // (showThings), so a board of thousands draws what is on the screen.
     this.kinds = new Map();
     const byKind = new Map();
     for (const it of game.items) {
       if (!byKind.has(it.kind)) byKind.set(it.kind, []);
       byKind.get(it.kind).push(it);
     }
+    const T = this.tiles = tilesFor(game.lv.w, game.lv.d);
+    this.stacked = []; this.lively = []; this.settling = []; this.frame = 0;
     for (const [kind, list] of byKind) {
       const geo = geometryFor(kind);
       const k = KINDS[kind];
       const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: this.ramp });
       if (k.tints) tintW(mat);
       const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-      const width = Math.min(0.045, 0.014 + k.r * 0.022);
-      const out = new THREE.InstancedMesh(geo, outlineMaterial(width), list.length);
-      out.instanceMatrix = mesh.instanceMatrix;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      if (k.tints) list.forEach((it, i) => mesh.setColorAt(i, new THREE.Color(k.tints[Math.max(0, it.tint)])));
-      mesh.frustumCulled = out.frustumCulled = false;
-      L.add(mesh, out);
-      list.forEach((it, i) => { it.slot = i; });
-      this.kinds.set(kind, { mesh, out, list, k });
+      mesh.frustumCulled = false;
+      L.add(mesh);
+      let out = null;
+      if (k.r >= OUTLINE_R) {
+        out = new THREE.InstancedMesh(geo, outlineMaterial(Math.min(0.045, 0.014 + k.r * 0.022)), list.length);
+        out.instanceMatrix = mesh.instanceMatrix;
+        out.frustumCulled = false;
+        L.add(out);
+      }
+      let cols = null;
+      if (k.tints) {
+        cols = new Float32Array(list.length * 3);
+        list.forEach((it, i) => tmpC.set(k.tints[Math.max(0, it.tint)]).toArray(cols, i * 3));
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      }
+      // How far the model reaches from its spot, sideways and up (a little more for a sway or a bob).
+      const { center: c, radius } = geo.boundingSphere;
+      const K = {
+        mesh, out, list, k, cols, mats: new Float32Array(list.length * 16), refill: true, fresh: false, lo: Infinity, hi: -1,
+        // Where each thing is in the mesh (-1: not drawn), and its shadow in the shadows' mesh.
+        at: new Int32Array(list.length).fill(-1), shAt: new Int32Array(list.length).fill(-1),
+        reach: (Math.hypot(c.x, c.z) + radius) * 1.15 + 0.05, top: (c.y + radius) * 1.15 + 0.2,
+        tiles: [], used: [], tileOf: new Int32Array(list.length).fill(-1), stamp: new Uint32Array(list.length),
+      };
+      list.forEach((it, i) => {
+        it.slot = i;
+        if (it.on != null) this.stacked.push(it);
+      });
+      if (k.hazard || k.pickup) this.lively.push(K);
+      this.kinds.set(kind, K);
     }
     // Blob shadows under everything, in one mesh.
     const shMat = cutHole(new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }), this.holeU, this.boardU);
     const shGeo = new THREE.PlaneGeometry(1, 1); shGeo.rotateX(-Math.PI / 2);
-    this.shadows = new THREE.InstancedMesh(shGeo, shMat, game.items.length);
+    this.shadows = new THREE.InstancedMesh(shGeo, shMat, Math.max(1, game.items.length));
+    this.shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.shadows.frustumCulled = false;
     this.shadows.renderOrder = 1;
     L.add(this.shadows);
     this.items = game.items;
-    this.camDist = this.wantDist(game.hole.R, 1);
+    // The rules note each frame's stirred things here for placeThings (js/logic.js).
+    game.stirredLog = [];
+    // Every thing's place now, in its square of the board; the camera as it is when the frame is
+    // drawn picks the squares in view (the scene's onBeforeRender comes after the camera has moved).
+    for (const K of this.kinds.values()) for (const it of K.list) this.place(K, it, 0, game.hole);
+    // The things placed since the last drawing, and those of them that moved (for the shadows).
+    this.touched = []; this.shTouched = []; this.full = true;
+    this.scene.onBeforeRender = (renderer, scene, camera) => this.showThings(camera);
+    this.baseDist = camDist(game.hole.R, this.w, this.h); this.zoomNow = this.zoom || 1; this.hold = 0;
+    this.camDist = this.baseDist * this.zoomNow;
     this.camAt.set(game.hole.x, 0, game.hole.z);
     this.squash = 0; this.kick = 0; this.flash = 0;
     this.update(0, game);
@@ -359,19 +431,10 @@ export class Render {
     this.level = null;
   }
 
-  // How far back the camera stands for a hole of radius R at a size: on a phone the hole takes about
-  // 22% of the screen's width when small and up to 33% when big (as in the studied games). A wide
-  // screen shows more of the board around it.
-  wantDist(R, size) {
-    const frac = Math.min(0.33, 0.22 + 0.014 * (size - 1)) * (this.w > this.h ? 0.5 : 1);
-    const vt = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    const m = Math.min(2 * vt * this.camera.aspect, (2 * vt) / Math.sin(PITCH));
-    return (2 * R) / (frac * m);
-  }
-
-  // Pops of feeling from the rules' events: a gulp squashes the rim, a size up kicks the camera.
+  // Pops of feeling from the rules' events: a gulp squashes the rim; a size up pops the rim and
+  // holds the camera still for 0.3 s, so the hole is seen to grow before the camera eases back.
   gulp(big) { this.squash = Math.min(1, this.squash + (big ? 0.9 : 0.35)); }
-  sizeUp() { this.kick = 1; this.flash = 1; }
+  sizeUp() { this.kick = 1; this.flash = 1; this.hold = 0.3; }
 
   update(dt, game) {
     this.time += dt;
@@ -392,15 +455,15 @@ export class Render {
     this.meterU.uProgress.value = game.meter();
     this.meterU.uFlash.value = this.flash;
     this.meter.visible = h.size < MAX_SIZE;
-    this.rimMat.color.set(h.stunT > 0 ? '#9a5cf5' : h.gulpT > 0 ? '#ffd23f' : this.world.lip);
+    this.rimMat.color.set(h.gulpT > 0 ? '#ffd23f' : this.world.lip);
     // The eyes: pupils toward where the hole is heading (or toward the camera when still), a blink
-    // every few seconds, a squint when a prickle ball stings, wide open with a Gobble Star.
+    // every few seconds, wide open with a Gobble Star.
     const hs = Math.hypot(h.vx, h.vz), look = Math.min(1, hs / 2);
     const lx = hs > 0.05 ? (h.vx / hs) * look : 0, lz = hs > 0.05 ? (h.vz / hs) * look : 0;
     for (const p of this.pupils) p.position.set(lx * 0.11, 0.03 - lz * 0.07, 0.16 + Math.max(0, lz) * 0.04);
     this.blink -= dt;
     if (this.blink < -0.13) this.blink = 2.5 + Math.random() * 2.5;
-    const open = h.stunT > 0 ? 0.35 : this.blink < 0 ? 0.12 : 1;
+    const open = this.blink < 0 ? 0.12 : 1;
     const wide = h.gulpT > 0 ? 1.25 : 1;
     for (const e of this.eyes.children) e.scale.set(wide, open * wide, wide);
     this.eyes.position.y = 0.04 * Math.sin(this.time * 3) + this.squash * 0.1;
@@ -408,66 +471,28 @@ export class Render {
     // enough to stand on the board (an eye is 0.27 of the hole's radius across its middle).
     this.eyes.position.z = Math.max(0, -this.lv.d / 2 + 0.3 * h.R - (h.z - h.R)) / h.R;
 
-    // Every thing's place, tilt and size.
-    let si = 0;
-    for (const [, K] of this.kinds) {
-      const { mesh, list, k } = K;
-      for (const it of list) {
-        let y = 0, sc = 1;
-        tmpQ.setFromAxisAngle(UP, it.rot);
-        if (it.state === 'gone') { sc = 0; }
-        else if (it.state === 'falling' && it.fallT > 0) {
-          // It tips toward the middle of the hole and drops away, a little smaller as it goes.
-          const t = it.fallT;
-          y = -9 * t * t - 0.4 * t;
-          sc = 1 - 0.25 * Math.min(1, t / FALL_TIME);
-          tmpAx.set(-(it.z - h.z), 0, it.x - h.x);
-          if (tmpAx.lengthSq() < 1e-6) tmpAx.set(1, 0, 0);
-          tmpAx.normalize();
-          tmpQ2.setFromAxisAngle(tmpAx, -Math.min(1.4, t * 5));
-          tmpQ.premultiply(tmpQ2);
-        } else {
-          // A prickle ball bounces and sways, its cross face always to the camera.
-          if (k.hazard) { y = Math.abs(Math.sin(this.time * 4 + it.id)) * 0.08; tmpQ.setFromAxisAngle(UP, Math.sin(this.time * 2.2 + it.id) * 0.35); }
-          if (k.pickup) { y = 0.08 + Math.sin(this.time * 3 + it.id) * 0.06; sc = 1 + Math.sin(this.time * 5 + it.id) * 0.06; tmpQ2.setFromAxisAngle(UP, this.time * 2); tmpQ.copy(tmpQ2); }
-          if (it.wobble > 0 || it.pull) {
-            // Too big, it rocks on the rim; drawn in, it jiggles.
-            const amp = it.wobble > 0 ? it.wobble * 0.14 : 0.06;
-            tmpAx.set(-(it.z - h.z), 0, it.x - h.x);
-            if (tmpAx.lengthSq() < 1e-6) tmpAx.set(1, 0, 0);
-            tmpAx.normalize();
-            tmpQ2.setFromAxisAngle(tmpAx, -Math.abs(Math.sin(this.time * 18 + it.id)) * amp);
-            tmpQ.premultiply(tmpQ2);
-          }
-        }
-        let px = it.x, pz = it.z;
-        if (it.popT > 0 && it.state === 'ground') {
-          // Coughed up: it flies in an arc from the hole to where it lands.
-          const k = 1 - it.popT / POP_TIME;
-          px = it.px + (it.x - it.px) * k; pz = it.pz + (it.z - it.pz) * k;
-          y += Math.sin(k * Math.PI) * (1 + Math.hypot(it.x - it.px, it.z - it.pz) * 0.35);
-          sc *= 0.5 + 0.5 * Math.min(1, k * 2);
-        }
-        tmpP.set(px, y, pz);
-        tmpS.setScalar(sc);
-        tmpM.compose(tmpP, tmpQ, tmpS);
-        mesh.setMatrixAt(it.slot, tmpM);
-        // Its shadow, while it stands on the ground.
-        const on = (it.state === 'ground' && !(it.popT > 0)) || (it.state === 'falling' && it.fallT <= 0);
-        const s = on ? it.r * 2.5 : 0;
-        tmpM.makeScale(s || 1e-4, 1, s || 1e-4).setPosition(it.x, 0.01, it.z);
-        this.shadows.setMatrixAt(si++, tmpM);
-      }
-      mesh.instanceMatrix.needsUpdate = true;
-    }
-    this.shadows.instanceMatrix.needsUpdate = true;
+    // Every thing's place, tilt and size: the ones that changed.
+    this.placeThings(dt, game);
 
-    // The camera follows a little behind the hole, looks a little ahead of where it is going, and
-    // eases back as the hole grows.
-    const want = this.wantDist(h.R, h.size) * (1 + this.kick * 0.04);
-    this.camDist += (want - this.camDist) * (1 - Math.exp(-dt * 2.5));
-    const D = this.camDist;
-    let ax = h.x + h.vx * 0.18, az = h.z + h.vz * 0.18 - D * 0.04;
+    // The camera stands back so the hole takes its share of the screen (js/camera.js), times the
+    // pinch. It eases back as the hole grows (most of the way in 0.6 s, after a size up's hold) and
+    // follows a pinch at once.
+    this.hold = Math.max(0, (this.hold || 0) - dt);
+    const want = camDist(h.R, this.w, this.h);
+    // A canvas of no size (hidden, mid-rotation) gives no distance: the camera keeps the one it has,
+    // and takes the new one at once if it had none.
+    if (Number.isFinite(want) && want > 0) {
+      if (!(Number.isFinite(this.baseDist) && this.baseDist > 0)) this.baseDist = want;
+      else if (!this.hold || want < this.baseDist) this.baseDist += (want - this.baseDist) * (1 - Math.exp(-dt * 5));
+    }
+    this.zoomNow += ((this.zoom || 1) - this.zoomNow) * (1 - Math.exp(-dt * 14));
+    const D = this.camDist = this.baseDist * this.zoomNow;
+    // It keeps the hole near the middle of the screen at every speed: it aims a little ahead of the
+    // hole (0.12 s of travel) and closes on that at 12 a second, so on the move it sits about 0.04 s
+    // of travel ahead and settles within 0.1 s of a turn. A hole held at the board's edge is not
+    // moving that way, whatever its speed says. It looks a little up the screen, ahead of the hole.
+    const [vx, vz] = moving(h, this.lv.w, this.lv.d);
+    let ax = h.x + vx * 0.12, az = h.z + vz * 0.12 - D * 0.04;
     // Near the board's edges the camera stops short, so the screen shows board, not the floor
     // below it: the near edge stays at the bottom of the screen and the sides at its sides.
     const f = THREE.MathUtils.degToRad(FOV / 2), sp = Math.sin(PITCH) * D, cp = Math.cos(PITCH) * D;
@@ -476,7 +501,7 @@ export class Render {
     az = zMin > zMax ? (zMin + zMax) / 2 : Math.min(zMax, Math.max(zMin, az));
     const hw = D * Math.tan(f) * this.camera.aspect, xMax = this.lv.w / 2 + 0.5 - hw;
     ax = xMax < 0 ? 0 : Math.min(xMax, Math.max(-xMax, ax));
-    const k = dt ? 1 - Math.exp(-dt * 7) : 1;
+    const k = dt ? 1 - Math.exp(-dt * 12) : 1;
     this.camAt.x += (ax - this.camAt.x) * k;
     this.camAt.z += (az - this.camAt.z) * k;
     this.camera.position.set(this.camAt.x, Math.sin(PITCH) * this.camDist, this.camAt.z + Math.cos(PITCH) * this.camDist);
@@ -490,6 +515,202 @@ export class Render {
   project(x, y, z) {
     tmpP.set(x, y, z).project(this.camera);
     return { x: (tmpP.x + 1) / 2 * this.w, y: (1 - tmpP.y) / 2 * this.h, behind: tmpP.z > 1 };
+  }
+
+  // The things whose place, tilt or size changed since the last frame are worked out again: what
+  // is sinking, drawn in or rocking, what stopped doing so last frame (once more, where it came to
+  // rest), what is settling onto what is left of its stack, and the prickle balls and pickups,
+  // which never keep still. A frame with no time in it (a new level) works out every thing.
+  placeThings(dt, game) {
+    const h = game.hole, f = ++this.frame;
+    const visit = (it, changed) => {
+      const K = this.kinds.get(it.kind);
+      if (!K || K.list[it.slot] !== it || K.stamp[it.slot] === f) return; // put on the board after load
+      K.stamp[it.slot] = f;
+      this.place(K, it, dt, h);
+      this.touched.push(it);
+      if (changed) this.shTouched.push(it);
+    };
+    if (!dt || !game.falling || !game.stirredLog) {
+      for (const K of this.kinds.values()) for (const it of K.list) visit(it, true);
+      if (game.stirredLog) game.stirredLog.length = 0;
+      this.settling = [];
+      this.touched.length = this.shTouched.length = 0; this.full = true;
+      return;
+    }
+    const now = [...game.falling];
+    for (const i of game.stirredLog) now.push(game.items[i]);
+    game.stirredLog.length = 0;
+    for (const it of this.stacked) if (it.state === 'ground' && it.ly !== this.stackHeight(it)) now.push(it);
+    for (const it of now) visit(it, true);
+    for (const it of this.settling) visit(it, true);
+    this.settling = now;
+    for (const K of this.lively) for (const it of K.list) if (it.state === 'ground') visit(it, false);
+  }
+
+  // How high a thing in a stack stands: on everything under it.
+  stackHeight(it) {
+    let want = 0;
+    for (let s = it.on; s != null; s = this.items[s].on) want += KINDS[this.items[s].kind].h;
+    return want;
+  }
+
+  // One thing's place, tilt and size, into its kind's `mats`; and its square of the board.
+  place(K, it, dt, h) {
+    const { k } = K;
+    let y = 0, sc = 1;
+    tmpQ.setFromAxisAngle(UP, it.rot);
+    if (it.state === 'gone') { sc = 0; }
+    else if (it.state === 'falling' && it.fallT > 0) {
+      // It tips toward the middle of the hole and drops away, a little smaller as it goes.
+      const t = it.fallT;
+      y = -9 * t * t - 0.4 * t;
+      sc = 1 - 0.25 * Math.min(1, t / FALL_TIME);
+      tmpAx.set(-(it.z - h.z), 0, it.x - h.x);
+      if (tmpAx.lengthSq() < 1e-6) tmpAx.set(1, 0, 0);
+      tmpAx.normalize();
+      tmpQ2.setFromAxisAngle(tmpAx, -Math.min(1.4, t * 5));
+      tmpQ.premultiply(tmpQ2);
+    } else {
+      // A prickle ball bounces and sways, its cross face always to the camera.
+      if (k.hazard) { y = Math.abs(Math.sin(this.time * 4 + it.id)) * 0.08; tmpQ.setFromAxisAngle(UP, Math.sin(this.time * 2.2 + it.id) * 0.35); }
+      if (k.pickup) { y = 0.08 + Math.sin(this.time * 3 + it.id) * 0.06; sc = 1 + Math.sin(this.time * 5 + it.id) * 0.06; tmpQ2.setFromAxisAngle(UP, this.time * 2); tmpQ.copy(tmpQ2); }
+      if (it.wobble > 0 || it.pull) {
+        // Too big, it rocks on the rim; drawn in, it jiggles.
+        const amp = it.wobble > 0 ? it.wobble * 0.14 : 0.06;
+        tmpAx.set(-(it.z - h.z), 0, it.x - h.x);
+        if (tmpAx.lengthSq() < 1e-6) tmpAx.set(1, 0, 0);
+        tmpAx.normalize();
+        tmpQ2.setFromAxisAngle(tmpAx, -Math.abs(Math.sin(this.time * 18 + it.id)) * amp);
+        tmpQ.premultiply(tmpQ2);
+      }
+    }
+    // A thing in a stack stands on what is under it, and drops softly when that goes (and stops
+    // within a millimetre of where it is going).
+    if (it.on != null || it.ly) {
+      const want = this.stackHeight(it);
+      it.ly = it.ly === undefined ? want : it.ly + (want - it.ly) * (1 - Math.exp(-dt * 14));
+      if (Math.abs(it.ly - want) < 1e-3) it.ly = want;
+      y += it.ly;
+    }
+    tmpP.set(it.x, y, it.z);
+    tmpS.setScalar(sc);
+    tmpM.compose(tmpP, tmpQ, tmpS).toArray(K.mats, it.slot * 16);
+    // A thing that moved onto another square of the board goes with it (and its kind's mesh is
+    // filled again); the square's box grows to hold it if need be.
+    const T = this.tiles, t = tileAt(T, it.x, it.z), was = K.tileOf[it.slot];
+    if (t !== was) {
+      if (was >= 0) { const l = K.tiles[was], i = l.indexOf(it.slot); l[i] = l[l.length - 1]; l.pop(); K.refill = true; }
+      if (!K.tiles[t]) { K.tiles[t] = []; K.used.push(t); }
+      K.tiles[t].push(it.slot);
+      K.tileOf[it.slot] = t;
+    }
+    const top = K.top + (it.ly || 0);
+    if (K.reach > T.pad[t] || top > T.top[t]) {
+      T.pad[t] = Math.max(T.pad[t], K.reach); T.top[t] = Math.max(T.top[t], top);
+      tileBox(T, t);
+    }
+  }
+
+  // Just before the frame is drawn: the squares of the board in the camera's view, and into each
+  // kind's mesh the things in them. When the view is as it was, only the things placed since the
+  // last drawing are written, each where it is in the mesh (a kind whose thing changed square is
+  // filled again). The blob shadows likewise.
+  showThings(camera) {
+    const T = this.tiles;
+    if (!T || !this.level) return;
+    frustum.setFromProjectionMatrix(tmpM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let moved = this.full;
+    for (let t = 0; t < T.n; t++) {
+      const v = T.top[t] > 0 && frustum.intersectsBox(T.box[t]) ? 1 : 0;
+      if (v !== T.seen[t]) { T.seen[t] = v; moved = true; }
+    }
+    for (const K of this.kinds.values()) if (moved || K.refill) this.fill(K);
+    if (moved) this.fillShadows(); else this.patch();
+    for (const K of this.kinds.values()) K.fresh = false;
+    this.touched.length = this.shTouched.length = 0; this.full = false;
+  }
+
+  fill(K) {
+    const { mesh, out, list, mats, cols, tiles, at } = K, seen = this.tiles.seen;
+    const m = mesh.instanceMatrix.array, c = cols && mesh.instanceColor.array;
+    let n = 0;
+    at.fill(-1);
+    for (const t of K.used) {
+      if (!seen[t]) continue;
+      for (const s of tiles[t]) {
+        if (list[s].state === 'gone') continue;
+        for (let j = 0, a = s * 16, b = n * 16; j < 16; j++) m[b + j] = mats[a + j];
+        if (c) for (let j = 0, a = s * 3, b = n * 3; j < 3; j++) c[b + j] = cols[a + j];
+        at[s] = n++;
+      }
+    }
+    mesh.count = n; mesh.visible = n > 0;
+    if (out) { out.count = n; out.visible = n > 0; }
+    if (n) { upload(mesh.instanceMatrix, n * 16); if (c) upload(mesh.instanceColor, n * 3); }
+    K.refill = false; K.fresh = true;
+  }
+
+  // The things placed since the last drawing, written where they are drawn: a thing gone (or a
+  // shadow no longer under one) becomes nothing there until the next fill. A thing in view that
+  // now needs a shadow it had not got fills the shadows again.
+  patch() {
+    for (const it of this.touched) {
+      const K = this.kinds.get(it.kind), i = K.at[it.slot];
+      if (K.fresh || i < 0) continue;
+      const m = K.mesh.instanceMatrix.array, b = i * 16;
+      if (it.state === 'gone') m.fill(0, b, b + 16);
+      else for (let j = 0, a = it.slot * 16; j < 16; j++) m[b + j] = K.mats[a + j];
+      K.lo = Math.min(K.lo, i); K.hi = Math.max(K.hi, i);
+    }
+    for (const K of this.kinds.values()) {
+      if (K.hi >= K.lo) upload(K.mesh.instanceMatrix, (K.hi + 1) * 16, K.lo * 16);
+      K.lo = Infinity; K.hi = -1;
+    }
+    const seen = this.tiles.seen;
+    let lo = Infinity, hi = -1;
+    for (const it of this.shTouched) {
+      const K = this.kinds.get(it.kind), i = K.shAt[it.slot], has = casts(it);
+      if (i < 0) {
+        if (has && seen[K.tileOf[it.slot]]) return this.fillShadows();
+        continue;
+      }
+      this.shadowAt(it, i, has);
+      lo = Math.min(lo, i); hi = Math.max(hi, i);
+    }
+    if (hi >= lo) upload(this.shadows.instanceMatrix, (hi + 1) * 16, lo * 16);
+  }
+
+  // A blob under each thing in view standing on the ground (not on another thing).
+  fillShadows() {
+    const seen = this.tiles.seen;
+    let n = 0;
+    for (const K of this.kinds.values()) {
+      K.shAt.fill(-1);
+      for (const t of K.used) {
+        if (!seen[t]) continue;
+        for (const s of K.tiles[t]) {
+          const it = K.list[s];
+          if (!casts(it)) continue;
+          this.shadowAt(it, n, true);
+          K.shAt[s] = n++;
+        }
+      }
+    }
+    this.shadows.count = n; this.shadows.visible = n > 0;
+    if (n) upload(this.shadows.instanceMatrix, n * 16);
+  }
+
+  // The shadow at `i` in the shadows' mesh: under `it`, or (`has` false) nothing.
+  shadowAt(it, i, has) {
+    const m = this.shadows.instanceMatrix.array, b = i * 16, w = it.r * 2.5;
+    m.fill(0, b, b + 16);
+    if (has) { m[b] = w; m[b + 5] = 1; m[b + 10] = w; m[b + 12] = it.x; m[b + 13] = 0.01; m[b + 14] = it.z; m[b + 15] = 1; }
+  }
+
+  // Where a thing is drawn now (its kept place, tilt and size), for the checks.
+  matrixOf(it, m) {
+    return m.fromArray(this.kinds.get(it.kind).mats, it.slot * 16);
   }
 
   // A picture of a kind, for the goal list and the cards: drawn once into a small square.

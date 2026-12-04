@@ -4,12 +4,13 @@
 
 const VOLUME = 0.5;
 const GULP_GAP = 0.06; // at most about 16 gulps a second sound, however many things fall in
+// (and as many big thumps: a few sounds in any tenth of a second, whatever falls in at once)
 
 export class Sound {
   constructor() {
     this._on = true;
     this.ctx = null;
-    this.lastGulp = -Infinity;
+    this.lastGulp = -Infinity; this.lastBig = -Infinity;
   }
 
   // Off silences everything at once, notes already playing or scheduled included: the master
@@ -62,8 +63,9 @@ export class Sound {
   gulp(combo = 1, big = false) {
     if (this.ctx?.state !== 'running') return;
     const now = this.ctx.currentTime;
-    if (!big && now - this.lastGulp < GULP_GAP) return;
+    if (now - (big ? this.lastBig : this.lastGulp) < GULP_GAP) return;
     this.lastGulp = now;
+    if (big) this.lastBig = now;
     const f = 300 * 2 ** (Math.min(combo, 14) / 14);
     if (big) {
       this.tone(110, 0.22, { type: 'sine', vol: 0.4, slide: 0.5 });
@@ -95,6 +97,9 @@ export class Buzz {
     if (!this.on) return;
     const now = performance.now();
     if (now - this.last < gap) return;
+    // Before the first tap the browser blocks a buzz (and logs an error saying so): only our
+    // automated player moves the hole then.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     this.last = now;
     if (navigator.vibrate) navigator.vibrate(8);
     else if (this.label) this.label.click();

@@ -14,7 +14,8 @@ const { Fx } = await import('../js/fx.js');
 const { Sound } = await import('../js/audio.js');
 const { geometryFor } = await import('../js/models.js');
 const { Render } = await import('../js/render.js');
-const { Game, radiusOf, MAX_SIZE, EDGE } = await import('../js/logic.js');
+const { Game, radiusOf, speedFor, shareOf, MAX_SIZE, EDGE } = await import('../js/logic.js');
+const { camDist } = await import('../js/camera.js');
 const { KINDS, LEVELS } = await import('../js/levels.js');
 
 // Anything: every property and every call gives this back (a 2D context, a gradient, image data).
@@ -107,11 +108,11 @@ test('only W parts take a thing\'s tint: white trim, glass, wheels and stripes k
 });
 
 // A Render without WebGL: the renderer only notes what it is asked.
-function fakeRender() {
+function fakeRender(w = 390, h = 844) {
   const asked = [];
   const r = Object.create(Render.prototype);
   Object.assign(r, {
-    canvas: { clientWidth: 390, clientHeight: 844 },
+    canvas: { clientWidth: w, clientHeight: h },
     renderer: new Proxy({}, { get: (t, p) => (...a) => { asked.push([p, ...a]); } }),
     scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(38, 1, 0.1, 200), ramp: new THREE.Texture(),
     sun: new THREE.DirectionalLight(), holeU: { value: new THREE.Vector3() }, shaftU: { value: new THREE.Vector3() }, boardU: { value: new THREE.Vector2() }, shadowTex: new THREE.Texture(),
@@ -150,16 +151,16 @@ test('the floor far below and its shadow are cut across the whole shaft, as the 
     const sh = toon();
     m.onBeforeCompile(sh);
     assert.match(sh.fragmentShader, /discard/);
-    // A Size 1 shaft ends 1.2 m down, far above them: a cut there shows the sky under the board's edge.
+    // A Size 1 shaft ends 0.7 m down, far above them: a cut there shows the sky under the board's edge.
     assert.equal(sh.uniforms.uHole?.value.z, 0);
-    // From Size 8 the shaft goes past them. Its wall reaches all but a hair of its radius, so a cut
+    // From Size 11 the shaft goes past them. Its wall reaches all but a hair of its radius, so a cut
     // any narrower shows a pale arc.
-    game.hole.R = radiusOf(8);
+    game.hole.R = radiusOf(11);
     r.update(0, game);
     assert.equal(sh.uniforms.uHole.value.z, game.hole.R);
-    game.hole.R = radiusOf(7);
+    game.hole.R = radiusOf(10);
     r.update(0, game);
-    assert.equal(sh.uniforms.uHole.value.z, 0, 'a Size 7 shaft ends 3.6 m down');
+    assert.equal(sh.uniforms.uHole.value.z, 0, 'a Size 10 shaft ends 3.7 m down');
   }
 });
 
@@ -226,7 +227,7 @@ test('a thing rocking right over the hole\'s middle tilts without squashing', ()
   r.time = (Math.PI / 2 - it.id) / 18; // the rock at its widest
   r.update(0, game);
   const m = new THREE.Matrix4();
-  r.kinds.get(it.kind).mesh.getMatrixAt(it.slot, m);
+  r.matrixOf(it, m);
   const s = new THREE.Vector3().setFromMatrixScale(m);
   for (const v of [s.x, s.y, s.z]) assert.ok(Math.abs(v - 1) < 1e-6, `scale ${s.toArray()}`);
 });
@@ -290,5 +291,142 @@ test('a big hole hanging over the board\'s corner is cut at the edge: shaft pres
   for (const eye of r.eyes.children) {
     const p = eye.getWorldPosition(new THREE.Vector3());
     assert.ok(p.z - 0.27 * h.R >= -game.d / 2 - 1e-6 && p.x + 0.27 * h.R <= game.w / 2, `eye at ${p.x.toFixed(2)},${p.z.toFixed(2)}`);
+  }
+});
+
+test('on a board of thousands only the things in view are drawn, each where it stands, gone ones not at all', async () => {
+  const { benchGame } = await import('../js/bench.js');
+  const { r } = fakeRender();
+  const game = benchGame(3000);
+  r.load(game);
+  // The bench spreads the worlds' crumb kinds over the board: each kind is its own mesh.
+  const all = [...new Set(game.items.slice(-3000).map(it => it.kind))].map(k => r.kinds.get(k));
+  for (const c of all) assert.equal(c.out, null, 'a crumb has no outline');
+  const crumbs = { list: all.flatMap(c => c.list), get count() { return all.reduce((a, c) => a + c.mesh.count, 0); } };
+  const m = new THREE.Matrix4(), p = new THREE.Vector3();
+  const key = (x, z) => `${x.toFixed(3)},${z.toFixed(3)}`;
+  const frame = () => {
+    r.update(1 / 60, game);
+    r.camera.updateMatrixWorld();
+    r.showThings(r.camera); // what the scene does just before it is drawn
+    const drawn = new Set();
+    for (const c of all) for (let i = 0; i < c.mesh.count; i++) { c.mesh.getMatrixAt(i, m); drawn.add(key(m.elements[12], m.elements[14])); }
+    return drawn;
+  };
+  let drawn = frame();
+  assert.ok(crumbs.count > 0 && crumbs.count < crumbs.list.length / 2, `${crumbs.count} of ${crumbs.list.length} drawn`);
+  // The hole runs up the board for three seconds, swallowing crumbs as it goes.
+  for (let f = 0; f < 180; f++) { game.input(0.3, -1); game.step(1 / 60); drawn = frame(); }
+  assert.ok(game.swallowed > 5, `${game.swallowed} swallowed`);
+  let inView = 0;
+  for (const it of crumbs.list) {
+    p.set(it.x, 0, it.z).project(r.camera);
+    const seen = Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1;
+    if (it.state === 'gone') assert.ok(!drawn.has(key(it.x, it.z)), `gone crumb ${it.id} still drawn`);
+    else if (seen) { inView++; assert.ok(drawn.has(key(it.x, it.z)), `crumb ${it.id} in view not drawn`); }
+  }
+  assert.ok(inView > 20, `${inView} in view`);
+  // Stopped, the camera comes to rest and the crumbs still falling in are written where they are
+  // drawn: what is drawn then is what filling the meshes afresh draws.
+  let patched = 0;
+  const patch = r.patch;
+  r.patch = function () { patched++; return patch.call(this); };
+  for (let f = 0; f < 60; f++) { game.input(0, 0); game.step(1 / 60); drawn = frame(); }
+  assert.ok(patched > 20, `${patched} frames written in place`);
+  const shadows = () => Array.from({ length: r.shadows.count }, (_, i) => (r.shadows.getMatrixAt(i, m), m.elements[0] ? key(m.elements[12], m.elements[14]) : null)).filter(Boolean).sort();
+  const before = shadows();
+  drawn.delete(key(0, 0)); // a thing gone since the last fill: nothing, at the middle
+  r.full = true;
+  const again = frame();
+  assert.deepEqual([...drawn].sort(), [...again].sort());
+  assert.deepEqual(before, shadows());
+});
+
+test('a frame that swallows hundreds starts a few numbers and one puff, and a few sounds', () => {
+  const { fx } = fakeFx();
+  for (let i = 0; i < 300; i++) { fx.pop((i * 97) % 390, (i * 61) % 844, '+1'); fx.ring(200, 400, '#ffffff', 10, 20); }
+  fx.ring(200, 400, '#ffd23f', 10, 30); // the size up it brings still shows
+  assert.ok(fx.pops.length <= 7, `${fx.pops.length} numbers`);
+  assert.equal(fx.pops.reduce((a, p) => a + p.n, 0), 300, 'every point counted');
+  assert.deepEqual(fx.rings.map(r => r.color), ['#ffffff', '#ffd23f']);
+  fx.draw(1 / 60);
+  fx.ring(200, 400, '#ffffff', 10, 20);
+  assert.equal(fx.rings.length, 3, 'the next frame puffs again');
+  const param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const node = () => ({ gain: param(), frequency: param(), connect: x => x, disconnect() {}, start() {}, stop() {} });
+  globalThis.window.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 1; this.notes = 0; this.destination = node(); } resume() { return Promise.resolve(); } createGain() { return node(); } createOscillator() { this.notes++; return node(); } };
+  const s = new Sound();
+  s.unlock();
+  for (let i = 0; i < 50; i++) { s.gulp(i, i % 2 === 0); s.gulp(i); }
+  assert.equal(s.ctx.notes, 2, 'one thump (two notes) in the same instant');
+});
+
+// The camera (js/camera.js, js/render.js) on the biggest board, the hole in its middle.
+function camOn(w, h) {
+  const { r } = fakeRender(w, h);
+  const game = new Game(LEVELS.length - 1);
+  r.load(game);
+  Object.assign(game.hole, { x: 0, z: 0, vx: 0, vz: 0 });
+  const run = (s, each = () => {}) => { for (let i = 0; i < Math.round(s * 60); i++) { each(); r.update(1 / 60, game); } r.camera.updateMatrixWorld(); };
+  return { r, game, h: game.hole, run };
+}
+
+test('the camera stands back as the hole grows, so the hole takes shareOf(R) of the screen\'s short side, on a phone held upright and on a wide screen', () => {
+  for (let s = 2; s <= MAX_SIZE; s++) assert.ok(camDist(radiusOf(s), 390, 844) > camDist(radiusOf(s - 1), 390, 844), `size ${s}`);
+  for (const [w, hh] of [[390, 844], [1280, 800]]) {
+    const { r, h, run } = camOn(w, hh);
+    let last = 0;
+    for (const size of [1, 4, 8, MAX_SIZE]) {
+      Object.assign(h, { size, R: radiusOf(size) });
+      run(4);
+      assert.ok(r.camDist > last, `${w}x${hh} size ${size}: further back`);
+      last = r.camDist;
+      const c = r.project(0, 0, 0), e = r.project(h.R, 0, 0), share = (2 * Math.abs(e.x - c.x)) / Math.min(w, hh);
+      assert.ok(Math.abs(share / shareOf(h.R) - 1) < 0.1, `${w}x${hh} size ${size}: the hole is ${share.toFixed(3)} of the short side, not ${shareOf(h.R).toFixed(3)}`);
+    }
+  }
+});
+
+test('at a size up the camera holds still 0.3 s, so the hole is seen to grow, then eases back; the pinch moves it nearer or further', () => {
+  const { r, h, run } = camOn(390, 844);
+  const d1 = r.camDist;
+  Object.assign(h, { size: 4, R: radiusOf(4) });
+  r.sizeUp();
+  run(0.25);
+  assert.equal(r.camDist, d1, 'held');
+  run(0.75);
+  const want = camDist(radiusOf(4), 390, 844);
+  assert.ok(r.camDist - d1 > 0.9 * (want - d1), `most of the way back within the next 0.7 s: ${r.camDist.toFixed(2)} of ${want.toFixed(2)}`);
+  run(2);
+  r.zoom = 1.6;
+  run(0.5);
+  assert.ok(Math.abs(r.camDist / want - 1.6) < 0.01, 'pinched out: 1.6 times as far');
+  r.zoom = 0.7;
+  run(0.5);
+  assert.ok(Math.abs(r.camDist / want - 0.7) < 0.01, 'pinched in: 0.7 times as far');
+});
+
+test('a canvas of no size (hidden, turning) leaves the camera where it was, never at no distance', () => {
+  const { r, run } = camOn(390, 844);
+  run(1);
+  const d = r.camDist;
+  Object.assign(r, { w: 0, h: 0 });
+  run(0.5);
+  assert.ok(Number.isFinite(r.camDist) && r.camDist > 0, `distance ${r.camDist}`);
+  assert.ok(Math.abs(r.camDist - d) < 1e-9, 'kept');
+  Object.assign(r, { w: 390, h: 844 });
+  run(0.5);
+  assert.ok(Number.isFinite(r.camera.position.y), 'drawn from a real place');
+});
+
+test('at top speed the camera keeps the hole near the middle of the screen', () => {
+  for (const [w, hh] of [[390, 844], [1280, 800]]) {
+    const { r, h, run } = camOn(w, hh);
+    Object.assign(h, { size: 6, R: radiusOf(6), x: -2.5 });
+    run(4);
+    h.vx = speedFor(h.R);
+    run(0.5, () => { h.x += h.vx / 60; });
+    const c = r.project(h.x, 0, h.z);
+    assert.ok(Math.abs(c.x - w / 2) < 0.05 * w, `${w}x${hh}: the hole ${(c.x - w / 2).toFixed(1)} pixels from the middle`);
   }
 });

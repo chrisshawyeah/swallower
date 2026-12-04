@@ -6,7 +6,7 @@
 // swallow (goal things first, growth while a goal is still too big for it), steers around prickle
 // balls and takes pickups when they help. "casual" plays like someone new: it looks again only every
 // 0.6 s, its aim wanders by up to 25 degrees, and it pushes the finger only 80% of the way.
-import { Game, FIT, valueOf, sizeToFit } from './logic.js';
+import { Game, FIT, valueOf, sizeToFit, speedFor } from './logic.js';
 import { KINDS, rng } from './levels.js';
 
 const STYLES = {
@@ -24,6 +24,18 @@ export class Driver {
     this.tries = new Map(); // how often each thing was given up on
     this.since = 0;         // when the current target was chosen
     this.ate = 0; this.ateAt = 0; // how many it had swallowed, and when that last changed
+    this.grumpsOf = null; this.grumpsN = -1; this.grumpList = [];
+  }
+
+  // The prickle balls on the board, swallowed or not, in the order of `items`: they never move,
+  // so the list is made once (again only if things are added), not out of every thing each look.
+  grumps() {
+    const items = this.g.items;
+    if (this.grumpsOf !== items || this.grumpsN !== items.length) {
+      this.grumpsOf = items; this.grumpsN = items.length;
+      this.grumpList = items.filter(q => q.kind === 'grump');
+    }
+    return this.grumpList;
   }
 
   // The finger for the next dt seconds: [x, z], each -1 to 1.
@@ -31,7 +43,7 @@ export class Driver {
     const g = this.g, S = this.S, h = g.hole;
     if (this.plan <= 0) {
       const was = this.target;
-      this.target = choose(g, this.skip);
+      this.target = choose(g, this.skip, this.grumps());
       if (this.target !== was) this.since = g.t;
       this.wander = S.wander ? (this.rand() * 2 - 1) * S.wander : 0;
       this.plan = S.replan;
@@ -47,22 +59,19 @@ export class Driver {
     // A target given up on twice is worth a prickle ball: it goes straight for it.
     // Eight seconds without a swallow makes it brave until the next one.
     if (g.swallowed > this.ate) this.ateAt = g.t;
-    this.ate = g.swallowed; // a sting takes some back: that is no swallow
+    this.ate = g.swallowed;
     const brave = target && ((this.tries.get(target.id) || 0) >= 2 || g.t - this.since > 6 || g.t - this.ateAt > 8);
-    const near = brave ? [] : g.items.filter(it => it.kind === 'grump' && it.state === 'ground' && Math.hypot(it.x - h.x, it.z - h.z) < h.R + 2.5);
+    const near = brave ? [] : this.grumps().filter(it => it.state === 'ground' && Math.hypot(it.x - h.x, it.z - h.z) < h.R + 2.5);
     if (near.length) {
-      const sp = Math.max(1, Math.hypot(h.vx, h.vz), 2.4);
+      const sp = Math.max(1, Math.hypot(h.vx, h.vz), speedFor(h.R));
       let bx = 0, bz = 0, bs = -Infinity;
       for (let k = 0; k < 16; k++) {
         const a = (k / 16) * Math.PI * 2;
         const cx = Math.cos(a), cz = Math.sin(a);
         let s = cx * dx + cz * dz;
         for (const q of near) {
-          // A ball near the hole rolls toward it: expect it a little closer each moment.
-          const qx = h.x - q.x, qz = h.z - q.z, ql = Math.hypot(qx, qz) || 1;
           for (const t of [0.12, 0.3, 0.5]) {
-            const px = q.x + (qx / ql) * 0.5 * t, pz = q.z + (qz / ql) * 0.5 * t;
-            const d = Math.hypot(h.x + cx * sp * t - px, h.z + cz * sp * t - pz);
+            const d = Math.hypot(h.x + cx * sp * t - q.x, h.z + cz * sp * t - q.z);
             if (d < h.R + 0.35) s -= (0.6 - t) * 6;
           }
         }
@@ -101,35 +110,53 @@ export function playLevel(n, { style = 'sharp', seed = 1, dt = 1 / 30, limit = 6
   return {
     level: n + 1, style, won: g.status === 'won', time: +g.played.toFixed(2),
     timeLeft: +g.timeLeft.toFixed(2), clock: g.time, stars: g.stars, maxSize, ouches, pickups,
+    // The clock it used: the time played, plus what stings took, less what clocks gave.
+    used: +(g.time - g.timeLeft).toFixed(2),
     travel: +g.travel.toFixed(1), swallowed: g.swallowed, items: g.items.length,
     missing: g.missing(),
   };
 }
 
-// The best thing to head for now.
-function choose(g, skip) {
+// The best thing to head for now: the highest w / (distance + 0.8 R), the first in the order of
+// `items` on a tie. On a board of thousands most things are ruled out by their distance alone,
+// before the square root and the look for prickle balls beside them.
+function choose(g, skip, allGrumps) {
   const h = g.hole;
   const R = h.R;
   // A goal that is still too big for the hole makes growing the job.
   const growing = g.goals.some(q => q.got < q.count && sizeToFit(q.kind) > h.size);
   const late = g.timeLeft < g.time * 0.35;
-  const grumps = g.items.filter(q => q.kind === 'grump' && q.state === 'ground');
+  const grumps = allGrumps.filter(q => q.state === 'ground');
+  // What a thing of each kind is worth heading for (the same for every thing of a kind), or -1 for
+  // a prickle ball, made once a look.
+  const worth = new Map();
+  const worthOf = kind => {
+    const k = KINDS[kind];
+    if (k.hazard) return -1;
+    if (k.pickup) return kind === 'clock' ? (late ? 30 : 2) : kind === 'gulp' ? (growing ? 14 : 3) : 6;
+    const v = valueOf(kind);
+    const wanted = g.goalLeft(kind) > 0;
+    return (wanted ? (growing ? 2 : 6) : 1) * v ** (growing ? 1 : 0.6);
+  };
+  const fit = FIT * R, lead = R * 0.8, items = g.items;
   let best = null, bestScore = -Infinity;
-  for (const it of g.items) {
-    if (it.state !== 'ground') continue;
-    const k = KINDS[it.kind];
-    if (k.hazard || it.r > FIT * R || (skip.get(it.id) || 0) > g.t) continue;
-    const d = Math.hypot(it.x - h.x, it.z - h.z);
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    // A thing held up in a stack waits for what is under it.
+    if (it.state !== 'ground' || it.on != null || it.r > fit) continue;
+    let w = worth.get(it.kind);
+    if (w === undefined) { w = worthOf(it.kind); worth.set(it.kind, w); }
+    if (w < 0 || (skip.size && (skip.get(it.id) || 0) > g.t)) continue;
+    const dx = it.x - h.x, dz = it.z - h.z;
+    // Even with no prickle ball beside it, a thing this far off could not beat the best so far.
+    if (bestScore > 0) {
+      const far = w / bestScore - lead;
+      if (far > 0 && dx * dx + dz * dz > far * far * (1 + 1e-9)) continue;
+    }
+    const d = Math.hypot(dx, dz);
+    if (w / (d + lead) <= bestScore) continue;
     // Things beside a prickle ball are harder to reach: worth less.
     const risky = grumps.some(q => Math.hypot(q.x - it.x, q.z - it.z) < R + 0.6);
-    let w;
-    if (k.pickup) {
-      w = it.kind === 'clock' ? (late ? 30 : 2) : it.kind === 'gulp' ? (growing ? 14 : 3) : 6;
-    } else {
-      const v = valueOf(it.kind);
-      const wanted = g.goalLeft(it.kind) > 0;
-      w = (wanted ? (growing ? 2 : 6) : 1) * v ** (growing ? 1 : 0.6);
-    }
     const score = (w * (risky ? 0.3 : 1)) / (d + R * 0.8);
     if (score > bestScore) { bestScore = score; best = it; }
   }
