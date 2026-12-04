@@ -154,7 +154,8 @@ export class Game {
     const c = i < this.gridN ? this.cellOf[i] : -1;
     if (c < 0) return;
     const cell = this.cells[c], k = cell.indexOf(i);
-    cell[k] = cell[cell.length - 1]; cell.pop();
+    // Not where cellOf says (it never should be): leave the cell as it is rather than drop another.
+    if (k >= 0) { cell[k] = cell[cell.length - 1]; cell.pop(); }
     this.cellOf[i] = -1;
   }
 
@@ -307,9 +308,15 @@ export class Game {
         const reach = h.magnetT > 0 ? R * 2.8 + it.r : R + it.r * 0.6 + 0.05;
         if (d < reach && d > 1e-6) {
           const sp = (h.magnetT > 0 ? Math.max(pull, 3.6) : pull) * dt;
-          const m = Math.min(sp, d);
-          it.x += (dx / d) * m; it.z += (dz / d) * m;
+          const m = Math.min(sp, d), mx = (dx / d) * m, mz = (dz / d) * m;
+          it.x += mx; it.z += mz;
           it.pull = 1;
+          // What stands on it slides with it, rather than staying up in the air where it was.
+          for (let s = it.above; s != null; s = this.items[s].above) {
+            const top = this.items[s];
+            top.x += mx; top.z += mz;
+            if (this.cellOf[s] >= 0 && this.cellAt(top.x, top.z) !== this.cellOf[s]) { this.gridDrop(s); this.gridPut(s); }
+          }
           dx = h.x - it.x; dz = h.z - it.z; d = Math.hypot(dx, dz);
           if (this.cellAt(it.x, it.z) !== this.cellOf[i]) { this.gridDrop(i); this.gridPut(i); }
         }

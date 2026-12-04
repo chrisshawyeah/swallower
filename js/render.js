@@ -479,7 +479,12 @@ export class Render {
     // follows a pinch at once.
     this.hold = Math.max(0, (this.hold || 0) - dt);
     const want = camDist(h.R, this.w, this.h);
-    if (!this.hold || want < this.baseDist) this.baseDist += (want - this.baseDist) * (1 - Math.exp(-dt * 5));
+    // A canvas of no size (hidden, mid-rotation) gives no distance: the camera keeps the one it has,
+    // and takes the new one at once if it had none.
+    if (Number.isFinite(want) && want > 0) {
+      if (!(Number.isFinite(this.baseDist) && this.baseDist > 0)) this.baseDist = want;
+      else if (!this.hold || want < this.baseDist) this.baseDist += (want - this.baseDist) * (1 - Math.exp(-dt * 5));
+    }
     this.zoomNow += ((this.zoom || 1) - this.zoomNow) * (1 - Math.exp(-dt * 14));
     const D = this.camDist = this.baseDist * this.zoomNow;
     // It keeps the hole near the middle of the screen at every speed: it aims a little ahead of the

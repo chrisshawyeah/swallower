@@ -395,3 +395,19 @@ test("the opening card says what a prickle ball does now: seconds off the clock,
   assert.doesNotMatch(hint, /shrink|spit|roll/i);
   assert.equal(STING_COST, 5);
 });
+
+test('a thing drawn toward the hole carries what stands on it, so nothing is left up in the air', () => {
+  const g = bare();
+  const h = g.hole, R = radiusOf(h.size);
+  const base = put(g, 'apple', h.x + R + KINDS_R.apple * 0.5, h.z);
+  const top = put(g, 'apple', base.x, base.z);
+  top.on = base.id; base.above = top.id;
+  const x0 = base.x;
+  g.step(1 / 60);
+  assert.ok(base.x < x0, 'the base is drawn in');
+  assert.equal(top.x, base.x);
+  assert.equal(top.z, base.z);
+  // The top one stays in the grid where it now stands: once the base is gone the hole finds it.
+  for (let k = 0; k < 120 && top.state === 'ground'; k++) g.step(1 / 60);
+  assert.notEqual(top.state, 'ground');
+});

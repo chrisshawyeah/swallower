@@ -406,6 +406,19 @@ test('at a size up the camera holds still 0.3 s, so the hole is seen to grow, th
   assert.ok(Math.abs(r.camDist / want - 0.7) < 0.01, 'pinched in: 0.7 times as far');
 });
 
+test('a canvas of no size (hidden, turning) leaves the camera where it was, never at no distance', () => {
+  const { r, run } = camOn(390, 844);
+  run(1);
+  const d = r.camDist;
+  Object.assign(r, { w: 0, h: 0 });
+  run(0.5);
+  assert.ok(Number.isFinite(r.camDist) && r.camDist > 0, `distance ${r.camDist}`);
+  assert.ok(Math.abs(r.camDist - d) < 1e-9, 'kept');
+  Object.assign(r, { w: 390, h: 844 });
+  run(0.5);
+  assert.ok(Number.isFinite(r.camera.position.y), 'drawn from a real place');
+});
+
 test('at top speed the camera keeps the hole near the middle of the screen', () => {
   for (const [w, hh] of [[390, 844], [1280, 800]]) {
     const { r, h, run } = camOn(w, hh);

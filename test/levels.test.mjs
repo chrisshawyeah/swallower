@@ -54,11 +54,14 @@ test('every goal can be met: enough of each kind, and enough to grow on for the 
 
 const sharp = LEVELS.map((_, n) => playLevel(n, { style: 'sharp' }));
 const casual = LEVELS.map((_, n) => [1, 2, 3].map(seed => playLevel(n, { style: 'casual', seed })));
+// The clock a run took: the time it played, or more when prickle balls took seconds off the clock
+// (as tools/difficulty.mjs counts it), so a sting can never hide in the bands below.
+const took = r => Math.max(r.time, r.used);
 
 test('the sharp automated player wins every level with time to spare', () => {
   for (const r of sharp) {
     assert.ok(r.won, `level ${r.level} lost: ${JSON.stringify(r.missing)}`);
-    assert.ok(r.time <= r.clock * 0.75, `level ${r.level}: ${r.time}s of ${r.clock}s`);
+    assert.ok(took(r) <= r.clock * 0.75, `level ${r.level}: ${took(r)}s of ${r.clock}s`);
   }
 });
 
@@ -73,7 +76,7 @@ test('difficulty rises: each scene asks more of the player than the one before',
   // set from it), how long the sharp player plays, and the prickle balls, by scene.
   const order = ['park', 'toys', 'beach', 'farm'];
   const levelsOf = w => LEVELS.map((l, n) => n).filter(n => LEVELS[n].world === w);
-  const mid = n => [...casual[n].map(r => r.time)].sort((a, b) => a - b)[1] / LEVELS[n].time;
+  const mid = n => [...casual[n].map(took)].sort((a, b) => a - b)[1] / LEVELS[n].time;
   const share = order.map(w => levelsOf(w).reduce((a, n) => a + mid(n), 0) / 5);
   const time = order.map(w => levelsOf(w).reduce((a, n) => a + sharp[n].time, 0) / 5);
   const hazards = order.map(w => levels.filter(l => l.world === w).reduce((a, l) => a + l.items.filter(i => KINDS[i.kind].hazard).length, 0));
