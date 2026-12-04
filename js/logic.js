@@ -116,6 +116,9 @@ export class Game {
     this.gridItems = this.items; this.gridN = 0;
     this.candidates = new Int32Array(64);
     this.falling = []; this.stirred = [];
+    // The places in `items` of the things still walking (js/levels.js), so a step moves them without
+    // looking at every thing.
+    this.walkers = [];
     this.adopt();
   }
 
@@ -130,7 +133,7 @@ export class Game {
     }
     for (let i = this.gridN; i < n; i++) {
       const it = this.items[i];
-      if (it.state === 'ground') this.gridPut(i);
+      if (it.state === 'ground') { this.gridPut(i); if (it.walk && !it.stopped) this.walkers.push(i); }
       else if (it.state === 'falling') this.falling.push(it);
     }
     this.gridN = n;
@@ -201,6 +204,24 @@ export class Game {
     let m = 0;
     for (let k = 0; k < n; k++) if (k === 0 || list[k] !== list[k - 1]) list[m++] = list[k];
     return Array.from(list.subarray(0, m));
+  }
+
+  // What walks goes back and forth along its leg from where it was put (its `walk`: heading `a`,
+  // length `len`, speed `v`), placed by the level's clock, so a level plays the same every time.
+  // Drawn toward the hole, rocking on its rim, falling or gone, it stops for good where it is. It
+  // faces the way it goes (a crab, `side`, goes sideways). The grid follows it, cell by cell.
+  walk() {
+    let left = 0;
+    for (const i of this.walkers) {
+      const it = this.items[i], w = it.walk;
+      if (it.state !== 'ground' || it.pull !== 0 || it.wobble > 0) { it.stopped = true; continue; }
+      this.walkers[left++] = i;
+      const u = ((this.t * w.v) / w.len) % 2, back = u > 1, s = (back ? 2 - u : u) * w.len;
+      it.x = it.home[0] + Math.cos(w.a) * s; it.z = it.home[1] + Math.sin(w.a) * s;
+      it.rot = back && !w.side ? Math.PI - w.a : -w.a;
+      if (this.cellOf[i] >= 0 && this.cellAt(it.x, it.z) !== this.cellOf[i]) { this.gridDrop(i); this.gridPut(i); }
+    }
+    this.walkers.length = left;
   }
 
   // The finger: a direction on the board, its length from 0 (stand still) to 1 (full speed).
@@ -279,6 +300,8 @@ export class Game {
     h.magnetT = Math.max(0, h.magnetT - dt);
     this.comboT = Math.max(0, this.comboT - dt);
     if (this.comboT === 0) this.combo = 0;
+
+    if (this.walkers.length) this.walk();
 
     const R = h.R;
     const pull = 2.2 * Math.sqrt(R / R0);

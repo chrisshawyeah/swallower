@@ -16,7 +16,7 @@ export const KINDS = {
   pebble: { r: 0.06, h: 0.04, name: 'pebble', names: 'pebbles', crumb: true, worth: 0.1, tints: ['#b9b2a6', '#8f8a84', '#d8cbb5', '#a7c0c9'] },
   sanddollar: { r: 0.08, h: 0.03, name: 'sand dollar', names: 'sand dollars', crumb: true, worth: 0.1, tints: ['#f4e7c5', '#ead2a4', '#fff6dc'] },
   // One kind for nearly every size the hole passes through, so each size opens something new.
-  crab: { r: 0.2, h: 0.18, name: 'crab', names: 'crabs', tints: ['#ff5d4a', '#ff8a3d', '#e8455f'] },
+  crab: { r: 0.2, h: 0.18, walk: 0.8, sideways: true, waddle: 0.02, name: 'crab', names: 'crabs', tints: ['#ff5d4a', '#ff8a3d', '#e8455f'] },
   spade: { r: 0.33, h: 0.08, name: 'spade', names: 'spades', tints: ['#ff4f5e', '#2f9bff', '#ffb627', '#38c172'] },
   lifebuoy: { r: 0.38, h: 0.17, name: 'life ring', names: 'life rings' },
   icechest: { r: 0.45, h: 0.5, name: 'ice chest', names: 'ice chests', tints: ['#2f9bff', '#ff4f5e', '#38c172'] },
@@ -41,7 +41,7 @@ const band = (cx, cz, r0, r1) => (x, z) => { const d = Math.hypot(x - cx, z - cz
 
 export const LEVELS = [
   {
-    world: 'beach', w: 23, d: 31, time: 115, goals: [['shell', 150], ['bucket', 45]],
+    world: 'beach', w: 23, d: 31, time: 115, goals: [['shell', 150], ['bucket', 45]], walkers: 14,
     layout(b) {
       // The tide line along the far edge: three wavy rows of shells the sea left behind, starfish
       // below them, on a strip of shingle.
@@ -102,7 +102,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 24, d: 34, time: 120, goals: [['starfish', 110], ['beachball', 50]],
+    world: 'beach', w: 24, d: 34, time: 120, goals: [['starfish', 110], ['beachball', 50]], walkers: 16,
     layout(b) {
       // The dunes: three wavy ridges across the far half, starfish along each crest, pebbles
       // heaped along it, windbreaks in the hollows and crabs scuttling between.
@@ -155,7 +155,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 26, d: 33, time: 145, goals: [['shell', 50], ['umbrella', 20], ['chair', 30]],
+    world: 'beach', w: 26, d: 33, time: 145, goals: [['shell', 50], ['umbrella', 20], ['chair', 30]], walkers: 16,
     layout(b) {
       // The sunbathing rows: four rows of six umbrellas, a deck chair by each, shells washed up
       // between the rows and a towel of sand dollars under each umbrella.
@@ -200,7 +200,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 26, d: 35, time: 160, goals: [['sandcastle', 22], ['surf', 25]],
+    world: 'beach', w: 26, d: 35, time: 160, goals: [['sandcastle', 22], ['surf', 25]], walkers: 14,
     layout(b) {
       // The castle contest: nine plots, each a sandcastle in a ring of buckets and a ring of shells
       // on a bed of sand dollars, with towers of castle, ball, bucket and shell in the alleys.
@@ -244,7 +244,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'beach', w: 26, d: 37, time: 195, goals: [['hut', 2], ['beachball', 75]],
+    world: 'beach', w: 26, d: 37, time: 195, goals: [['hut', 2], ['beachball', 75]], walkers: 18,
     layout(b) {
       // Two lifeguard posts at the far corners: a hut in a ring of life rings, a stack of rings, a
       // rowing boat and a windbreak.

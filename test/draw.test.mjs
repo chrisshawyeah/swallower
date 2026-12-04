@@ -430,3 +430,49 @@ test('at top speed the camera keeps the hole near the middle of the screen', () 
     assert.ok(Math.abs(c.x - w / 2) < 0.05 * w, `${w}x${hh}: the hole ${(c.x - w / 2).toFixed(1)} pixels from the middle`);
   }
 });
+
+test('a walker is placed every frame: drawn where it is, its square of the board and its shadow going with it', () => {
+  const { r } = fakeRender();
+  const game = new Game(LEVELS.length - 1);
+  // The board's 4 m squares, as js/render.js cuts them.
+  const sq = (x, z) => Math.floor((x + game.w / 2 + 1) / 4) + Math.floor((z + game.d / 2 + 1) / 4) * Math.ceil((game.w + 2) / 4);
+  const end = it => [it.x + Math.cos(it.walk.a) * it.walk.len, it.z + Math.sin(it.walk.a) * it.walk.len];
+  const it = game.walkers.map(i => game.items[i]).find(q => sq(q.x, q.z) !== sq(...end(q)));
+  assert.ok(it, 'a walker whose leg crosses into another square');
+  // The hole (and so the camera) waits 2.5 m to one side of the middle of its leg, toward the board's middle.
+  const [ex, ez] = end(it), mx = (it.x + ex) / 2, mz = (it.z + ez) / 2;
+  let px = -Math.sin(it.walk.a) * 2.5, pz = Math.cos(it.walk.a) * 2.5;
+  if (Math.hypot(mx + px, mz + pz) > Math.hypot(mx - px, mz - pz)) { px = -px; pz = -pz; }
+  Object.assign(game.hole, { x: mx + px, z: mz + pz });
+  r.load(game);
+  const K = r.kinds.get(it.kind), m = new THREE.Matrix4();
+  const near = (a, b) => Math.abs(a - b) < 1e-5;
+  const squares = new Set();
+  let drawn = 0, shadowed = 0;
+  for (let f = 0; f < 60 * (it.walk.len / it.walk.v) * 1.1; f++) {
+    game.step(1 / 60);
+    r.update(1 / 60, game);
+    r.camera.updateMatrixWorld();
+    r.showThings(r.camera);
+    assert.equal(it.state, 'ground');
+    r.matrixOf(it, m);
+    assert.ok(near(m.elements[12], it.x) && near(m.elements[14], it.z), `frame ${f}: placed at ${m.elements[12]},${m.elements[14]}, stands at ${it.x},${it.z}`);
+    const t = K.tileOf[it.slot];
+    assert.equal(t, sq(it.x, it.z), `frame ${f}: in square ${t}`);
+    assert.ok(K.tiles[t].includes(it.slot));
+    squares.add(t);
+    if (K.at[it.slot] >= 0) {
+      K.mesh.getMatrixAt(K.at[it.slot], m);
+      assert.ok(near(m.elements[12], it.x) && near(m.elements[14], it.z), `frame ${f}: drawn where it was`);
+      drawn++;
+    }
+    if (K.shAt[it.slot] >= 0) {
+      r.shadows.getMatrixAt(K.shAt[it.slot], m);
+      assert.ok(near(m.elements[12], it.x) && near(m.elements[14], it.z), `frame ${f}: shadow left behind`);
+      shadowed++;
+    }
+  }
+  assert.ok(squares.size >= 2, 'it crossed into another square');
+  const frames = Math.floor(60 * (it.walk.len / it.walk.v) * 1.1);
+  assert.ok(drawn > frames * 0.9 && shadowed > frames * 0.9, `${drawn} drawn, ${shadowed} shadowed of ${frames}`);
+});

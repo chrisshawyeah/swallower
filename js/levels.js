@@ -7,6 +7,8 @@
 // for the drawing and for the icons. A thing's worth, what it adds to the hole's growth meter,
 // follows its footprint (valueOf in js/logic.js), or its own `worth`: a sliver of an apple for a
 // crumb, several times its footprint for a big prize (Hole.io pays 50 for a big thing against 1-8).
+// A kind with `walk` (metres a second) may be chosen on levels 8-20 to go back and forth on its own
+// leg (Board.walkers below; `sideways` for a crab, `waddle` how high it bobs as it goes).
 //
 // Each world's things and levels live in js/worlds/<world>.js; this file puts them together and
 // holds the board's helpers.
@@ -222,6 +224,76 @@ class Board {
     }
     this.short = (this.short || 0) + (n - placed);
   }
+  // Up to `n` of the things already down, of a kind that walks (its `walk`, metres a second), set
+  // walking: back and forth along a straight leg from where each stands (js/logic.js moves them).
+  // A leg keeps on the board and clear of every other thing but crumbs, and of the other legs;
+  // a thing in a stack never walks. Chosen with the board's own rng, so a level is the same every
+  // time. Hole.io keeps to 30 things moving at once.
+  walkers(n) {
+    n = Math.min(n, MAX_WALKERS);
+    const pool = [];
+    this.items.forEach(it => { if (KINDS[it.kind].walk && it.on == null && it.above == null) pool.push(it); });
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const legs = [];
+    for (const it of pool) {
+      if (legs.length >= n) break;
+      const k = KINDS[it.kind], want = 2 + this.rand() * 4;
+      // A leg 2-6 m long; where things are in the way, the longest of a few headings (cut short
+      // where it would leave the board or meet something), if it is long enough to be a walk.
+      let a = 0, len = 0;
+      for (let turn = 0; turn < 12 && len < 2; turn++) {
+        const a1 = Math.round(this.rand() * Math.PI * 2 * 1e4) / 1e4, l1 = this.legFree(it, Math.cos(a1), Math.sin(a1), want, legs);
+        if (l1 > len) { a = a1; len = l1; }
+      }
+      if (len < MIN_LEG) continue;
+      const v = Math.min(1.5, Math.max(0.5, k.walk * (0.85 + this.rand() * 0.3)));
+      it.walk = { a, len: Math.round(len * 100) / 100, v: Math.round(v * 100) / 100 };
+      if (k.sideways) it.walk.side = true;
+      it.rot = -a; // its front (+x in the models) toward the way it sets off
+      legs.push([it.x, it.z, it.x + Math.cos(a) * it.walk.len, it.z + Math.sin(a) * it.walk.len, k.r]);
+    }
+    return legs.length;
+  }
+  // How far (up to `want`) a thing can walk from where it stands along (dx, dz): on the board, off
+  // the hole's starting spot as fits() keeps it, clear of all but crumbs and of the legs in `legs`.
+  legFree(self, dx, dz, want, legs) {
+    const r = KINDS[self.kind].r, step = 0.3;
+    let len = 0;
+    for (let s = step; s <= want + 1e-9; s += step) {
+      const x = self.x + dx * s, z = self.z + dz * s;
+      if (Math.abs(x) > this.w / 2 - r - 0.08 || Math.abs(z) > this.d / 2 - r - 0.08) break;
+      if (Math.hypot(x - this.start[0], z - this.start[1]) < 1.1 + r && r > 0.4) break;
+      if (!this.clearOf(self, x, z, r)) break;
+      if (legs.some(([x0, z0, x1, z1, r1]) => segDist(x, z, x0, z0, x1, z1) < r + r1 + 0.05)) break;
+      len = s;
+    }
+    return len;
+  }
+  clearOf(self, x, z, r) {
+    const far = r + FAR + 0.05;
+    for (let cx = Math.floor((x - far) / CELL); cx <= Math.floor((x + far) / CELL); cx++) {
+      for (let cz = Math.floor((z - far) / CELL); cz <= Math.floor((z + far) / CELL); cz++) {
+        const cell = this.cells.get((cx + 512) * 4096 + cz + 512);
+        if (!cell) continue;
+        for (const it of cell) {
+          if (it === self || KINDS[it.kind].crumb) continue;
+          if (Math.hypot(it.x - x, it.z - z) < r + reachOf(it.kind) + 0.05) return false;
+        }
+      }
+    }
+    return true;
+  }
+}
+
+// Hole.io's most things moving at once.
+export const MAX_WALKERS = 30;
+const MIN_LEG = 1.5; // a leg shorter than this is no walk; a longer one is cut short at what is in its way
+
+// How far a point is from a segment.
+function segDist(x, z, x0, z0, x1, z1) {
+  const dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz;
+  const t = l2 ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / l2)) : 0;
+  return Math.hypot(x - x0 - dx * t, z - z0 - dz * t);
 }
 
 // The levels. `w` by `d` is the board (the player starts near the bottom edge, which is nearest the
@@ -241,6 +313,8 @@ export function buildLevel(n) {
   for (const [kind, k, box] of b.later || []) b.scatterNow(kind, k, box);
   // Fields fill what is left.
   for (const f of b.fill || []) b.fieldNow(...f);
+  // Then some of what is down sets off walking (the level's `walkers`, none in Picnic Park).
+  if (def.walkers) b.walkers(def.walkers);
   return {
     n, world: def.world, w: def.w, d: def.d, time: def.time, start,
     goals: def.goals.map(([kind, count]) => ({ kind, count })),

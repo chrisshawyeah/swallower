@@ -8,11 +8,11 @@ export const KINDS = {
   egg: { r: 0.07, h: 0.16, name: 'egg', names: 'eggs', crumb: true, worth: 0.1 },
   corn: { r: 0.08, h: 0.1, name: 'corn cob', names: 'corn cobs', crumb: true, worth: 0.15 },
   carrot: { r: 0.16, h: 0.14, name: 'carrot', names: 'carrots' },
-  chick: { r: 0.2, h: 0.34, name: 'chick', names: 'chicks' },
+  chick: { r: 0.2, h: 0.34, walk: 0.6, waddle: 0.04, name: 'chick', names: 'chicks' },
   milk: { r: 0.25, h: 0.62, name: 'milk can', names: 'milk cans' },
   pumpkin: { r: 0.3, h: 0.45, name: 'pumpkin', names: 'pumpkins' },
-  lamb: { r: 0.38, h: 0.6, name: 'lamb', names: 'lambs' },
-  piglet: { r: 0.46, h: 0.6, name: 'piglet', names: 'piglets' },
+  lamb: { r: 0.38, h: 0.6, walk: 0.7, waddle: 0.04, name: 'lamb', names: 'lambs' },
+  piglet: { r: 0.46, h: 0.6, walk: 0.8, waddle: 0.04, name: 'piglet', names: 'piglets' },
   hay: { r: 0.5, h: 0.72, name: 'hay bale', names: 'hay bales' },
   fence: { r: 0.55, h: 0.6, name: 'fence', names: 'fences' },
   barrow: { r: 0.65, h: 0.62, name: 'wheelbarrow', names: 'wheelbarrows' },
@@ -59,7 +59,7 @@ const patch = (cx, cz, r0, r1) => (x, z) => { const d = Math.hypot(x - cx, z - c
 
 export const LEVELS = [
   {
-    world: 'farm', w: 26, d: 35, time: 150, goals: [['carrot', 240], ['chick', 85]],
+    world: 'farm', w: 26, d: 35, time: 150, goals: [['carrot', 240], ['chick', 85]], walkers: 22,
     layout(b) {
       // Vegetable rows: a carrot bed at the far end and carrots coming up all over the farm, with three
       // hay carts and a windmill standing over them.
@@ -100,7 +100,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 28, d: 37, time: 170, goals: [['pumpkin', 130], ['hay', 25]],
+    world: 'farm', w: 28, d: 37, time: 170, goals: [['pumpkin', 130], ['hay', 25]], walkers: 24,
     layout(b) {
       // Pumpkin fields: four fields of pumpkins in rows, corn growing between them, and strays everywhere.
       for (const [cx, cz] of [[-8.5, -13], [8.5, -13], [-8.5, 4.5], [8.5, 4.5]]) {
@@ -137,7 +137,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 30, d: 38, time: 210, goals: [['fence', 40], ['barrow', 30]],
+    world: 'farm', w: 30, d: 38, time: 210, goals: [['fence', 40], ['barrow', 30]], walkers: 26,
     layout(b) {
       // Four pens: lambs, piglets, cows and a brood of chicks.
       pen(b, -8.5, -12.5, 9.6, 7.2); b.grid('lamb', -8.5, -12.5, 4, 3, 1.1);
@@ -170,7 +170,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 30, d: 40, time: 210, goals: [['tractor', 18], ['milk', 80]],
+    world: 'farm', w: 30, d: 40, time: 210, goals: [['tractor', 18], ['milk', 80]], walkers: 28,
     layout(b) {
       // The dairy: milk cans by the churn-full, a herd of cows, and a silo ringed with more cans.
       b.grid('milk', -10, -15.5, 7, 4, 0.62); b.scatter('milk', 14);
@@ -204,7 +204,7 @@ export const LEVELS = [
     },
   },
   {
-    world: 'farm', w: 31, d: 42, time: 235, goals: [['barn', 1], ['tractor', 8], ['pumpkin', 90]],
+    world: 'farm', w: 31, d: 42, time: 235, goals: [['barn', 1], ['tractor', 8], ['pumpkin', 90]], walkers: 30,
     layout(b) {
       // The barnyard: the barn in a ring of hay and a ring of pumpkins, two silos and two hay carts.
       b.one('barn', 0, -15.5, 0);
