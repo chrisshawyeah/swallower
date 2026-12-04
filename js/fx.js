@@ -7,6 +7,8 @@ const FONT = '900 {s}px "Nunito", ui-rounded, "SF Pro Rounded", system-ui, -appl
 const font = s => FONT.replace('{s}', Math.round(s));
 // New numbers one frame may start, however many things fall in that frame.
 const POP_BURST = 6;
+// A loss (a prickle ball's seconds): red, so it reads over the purple ball it starts on.
+const BAD = '#ff4f6a';
 
 export class Fx {
   constructor(canvas) {
@@ -34,7 +36,7 @@ export class Fx {
 
   // A number rising from where a thing went in; goal things in gold. Numbers that come close
   // together in time and place add up into one ("+6"), rather than piling into "+1+1+1".
-  // `kind` is 'gold', 'plain' or 'bad' (a loss, in purple). With `to` ({ x, y, life }) it flies
+  // `kind` is 'gold', 'plain' or 'bad' (a loss, in red). With `to` ({ x, y, life }) it flies
   // there instead, over `life` seconds (a sting's seconds, off to the clock), and lands with a ring.
   pop(x, y, text, kind = 'plain', to = null) {
     if (to) { this.pops.push({ x, y, x0: x, y0: y, text, n: 0, kind, t: 0, life: to.life, to }); return; }
@@ -165,10 +167,10 @@ export class Fx {
         // Flying: a hop up out of the hole, then on to where it goes, a little smaller as it lands.
         const e = Math.min(1, k) ** 2 * (3 - 2 * Math.min(1, k)), x = p.x0 + (p.to.x - p.x0) * e;
         const y = p.y0 + (p.to.y - p.y0) * e - Math.sin(Math.PI * Math.min(1, k)) * 36;
-        g.globalAlpha = 1; g.font = font(24 * (k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - k * 0.35));
-        g.lineWidth = 5; g.strokeStyle = '#2a1a3d'; g.strokeText(p.text, x, y);
-        g.fillStyle = '#c58cff'; g.fillText(p.text, x, y);
-        if (k >= 1) this.ring(p.to.x, p.to.y, '#c58cff', 12, 36, 0.35, 5);
+        g.globalAlpha = 1; g.font = font(30 * (k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - k * 0.35));
+        g.lineWidth = 6; g.strokeStyle = '#2a1a3d'; g.strokeText(p.text, x, y);
+        g.fillStyle = BAD; g.fillText(p.text, x, y);
+        if (k >= 1) this.ring(p.to.x, p.to.y, BAD, 12, 36, 0.35, 5);
         continue;
       }
       const y = p.y - 70 * Math.sqrt(k);
@@ -177,7 +179,7 @@ export class Fx {
       g.font = font(s);
       g.lineWidth = 5; g.strokeStyle = '#2a1a3d';
       g.strokeText(p.text, p.x, y);
-      g.fillStyle = p.kind === 'gold' ? '#ffd23f' : p.kind === 'bad' ? '#c58cff' : '#ffffff';
+      g.fillStyle = p.kind === 'gold' ? '#ffd23f' : p.kind === 'bad' ? BAD : '#ffffff';
       g.fillText(p.text, p.x, y);
     }
     g.globalAlpha = 1;
